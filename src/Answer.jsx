@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Markdown from 'react-markdown'
@@ -30,12 +31,23 @@ export function summary(s, n = 53) {
 function short(s) {
   if (s.kind === 'lesson') {
     const name = s.title.split(' · ').at(-1)
-    return '第 ' + (s.lessonId || '') + ' 课 · ' + summary(name, 9)
+    return tr('Lesson ', '第 ') + (s.lessonId || '') + tr(' · ', ' 课 · ') + summary(name, 9)
   }
   return summary(s.title.split(' · ').slice(0, 2).join(' · '), 15)
 }
 
-function SourcePreview({ items, pos, anchor, pinned, close, enter, leave, locate, attach, lessons }) {
+function SourcePreview({
+  items,
+  pos,
+  anchor,
+  pinned,
+  close,
+  enter,
+  leave,
+  locate,
+  attach,
+  lessons,
+}) {
   const [index, setIndex] = useState(0)
   const [where, setWhere] = useState({})
   const ref = useRef()
@@ -91,7 +103,7 @@ function SourcePreview({ items, pos, anchor, pinned, close, enter, leave, locate
     <section
       className="source-preview"
       role="dialog"
-      aria-label="引用原文"
+      aria-label={tr('Citations', '引用原文')}
       style={where}
       ref={ref}
       onMouseEnter={enter}
@@ -100,7 +112,7 @@ function SourcePreview({ items, pos, anchor, pinned, close, enter, leave, locate
       <header>
         <Icon size={16} />
         <b>{s.title}</b>
-        <button title="关闭引用" onClick={close}>
+        <button title={tr('Close citation', '关闭引用')} onClick={close}>
           <X size={16} />
         </button>
       </header>
@@ -114,14 +126,18 @@ function SourcePreview({ items, pos, anchor, pinned, close, enter, leave, locate
       <footer>
         {items.length > 1 && (
           <div>
-            <button disabled={!index} onClick={() => setIndex(index - 1)} aria-label="上一条引用">
+            <button
+              disabled={!index}
+              onClick={() => setIndex(index - 1)}
+              aria-label={tr('Previous citation', '上一条引用')}
+            >
               <ChevronLeft />
             </button>
             {index + 1}/{items.length}
             <button
               disabled={index + 1 === items.length}
               onClick={() => setIndex(index + 1)}
-              aria-label="下一条引用"
+              aria-label={tr('Next citation', '下一条引用')}
             >
               <ChevronRight />
             </button>
@@ -132,22 +148,23 @@ function SourcePreview({ items, pos, anchor, pinned, close, enter, leave, locate
             target="_blank"
             rel="noreferrer"
             href={
-              'https://github.com/boringcollege/postgres-by-example/blob/ffde0d3/chapters/' + lesson.file
+              'https://github.com/boringcollege/postgres-by-example/blob/ffde0d3/chapters/' +
+              lesson.file
             }
           >
-            原文
+            {tr('Source', '原文')}
             <ExternalLink />
           </a>
         )}
         <button
-          title="加入本轮提问"
+          title={tr('Attach to question', '加入本轮提问')}
           onClick={() => {
             close()
             attach(s)
           }}
         >
           <MessageSquarePlus />
-          追问
+          {tr('Follow up', '追问')}
         </button>
         {canLocate && (
           <button
@@ -157,7 +174,7 @@ function SourcePreview({ items, pos, anchor, pinned, close, enter, leave, locate
             }}
           >
             <LocateFixed />
-            定位原文
+            {tr('Go to source', '定位原文')}
           </button>
         )}
       </footer>
@@ -213,7 +230,14 @@ export function Citation({ items, tools, children, card = false }) {
         )}
       </button>
       {popup && (
-        <SourcePreview items={items} {...popup} {...tools} close={close} enter={cancel} leave={leave} />
+        <SourcePreview
+          items={items}
+          {...popup}
+          {...tools}
+          close={close}
+          enter={cancel}
+          leave={leave}
+        />
       )}
     </>
   )
@@ -260,14 +284,20 @@ function Code({ node, children, tools }) {
   return (
     <div className="chat-code">
       <header>
-        <b>{language || (isSQL ? 'sql' : '代码')}</b>
+        <b>{language || (isSQL ? 'sql' : tr('Code', '代码'))}</b>
         {isSQL && (
-          <button title="追加到编辑器并选中，不会自动执行" onClick={() => tools.insert(raw)}>
+          <button
+            title={tr(
+              'Append and select SQL without running it',
+              '追加到编辑器并选中，不会自动执行',
+            )}
+            onClick={() => tools.insert(raw)}
+          >
             <ArrowDownToLine />
-            放入编辑器
+            {tr('Add to editor', '放入编辑器')}
           </button>
         )}
-        <button title="复制代码" onClick={() => tools.copy(raw)}>
+        <button title={tr('Copy code', '复制代码')} onClick={() => tools.copy(raw)}>
           <Copy />
         </button>
       </header>
@@ -280,7 +310,9 @@ function Fold({ children }) {
   return (
     <blockquote className={all ? 'expanded' : ''}>
       <div>{children}</div>
-      <button onClick={() => setAll(!all)}>{all ? '收起引文' : '展开引文'}</button>
+      <button onClick={() => setAll(!all)}>
+        {all ? tr('Collapse quote', '收起引文') : tr('Expand quote', '展开引文')}
+      </button>
     </blockquote>
   )
 }
@@ -295,7 +327,7 @@ export function Answer({ text, sources, tools }) {
         return items.length ? (
           <Citation items={items} tools={tools} />
         ) : (
-          <small className="unverified">来源未匹配</small>
+          <small className="unverified">{tr('Source unavailable', '来源未匹配')}</small>
         )
       }
       return /^https?:\/\//i.test(href || '') ? (
@@ -317,7 +349,11 @@ export function Answer({ text, sources, tools }) {
       </div>
     ),
     blockquote: ({ node, children }) =>
-      JSON.stringify(node).length > 2300 ? <Fold>{children}</Fold> : <blockquote>{children}</blockquote>,
+      JSON.stringify(node).length > 2300 ? (
+        <Fold>{children}</Fold>
+      ) : (
+        <blockquote>{children}</blockquote>
+      ),
   }
   return (
     <div className="agent-md">

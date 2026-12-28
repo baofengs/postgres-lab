@@ -1,8 +1,10 @@
+import { tr, language, setLanguage } from './language.mjs'
 import { query } from './database.mjs'
 import React, { useState, useRef, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   PanelLeft,
+  Languages,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
@@ -72,7 +74,7 @@ function SidebarNav({ lessons, l, go, done, marks, search, hide, toggle, progres
   const items = lessons.filter(
     (a) =>
       (!only || marks.includes(a.id)) &&
-      [num(a.id), a.title, a.group, a.en, a.title.replaceAll(' ', '')]
+      [num(a.id), a.title, a.group, a.otherTitle, a.en, a.title.replaceAll(' ', '')]
         .join(' ')
         .toLowerCase()
         .includes(filter.trim().toLowerCase()),
@@ -95,16 +97,16 @@ function SidebarNav({ lessons, l, go, done, marks, search, hide, toggle, progres
   return (
     <aside className={'side' + (hide ? ' hidden' : '')}>
       <div className="sideTitle">
-        <b>课程目录</b>
+        <b>{tr('Lessons', '课程目录')}</b>
         <button
-          title={only ? '查看全部课程' : '只看收藏'}
+          title={only ? tr('All lessons', '查看全部课程') : tr('Show bookmarks', '只看收藏')}
           onClick={() => setOnly(!only)}
           className={only ? 'marked' : ''}
         >
           <Bookmark className="bookmark" fill={only ? 'currentColor' : 'none'} />
-          {only ? '全部' : '收藏'}
+          {only ? tr('All', '全部') : tr('Saved', '收藏')}
         </button>
-        <button className="mobileClose" onClick={toggle} title="收起目录">
+        <button className="mobileClose" onClick={toggle} title={tr('Close lessons', '收起目录')}>
           <X />
         </button>
       </div>
@@ -117,11 +119,11 @@ function SidebarNav({ lessons, l, go, done, marks, search, hide, toggle, progres
             if (e.key === 'Enter' && items.length) go(items[0].id, -1)
           }}
           onChange={(e) => setFilter(e.target.value)}
-          placeholder="搜索课程…"
-          aria-label="搜索课程"
+          placeholder={tr('Search lessons…', '搜索课程…')}
+          aria-label={tr('Search lessons', '搜索课程')}
         />
         {filter ? (
-          <button title="清空搜索" onClick={() => setFilter('')}>
+          <button title={tr('Clear search', '清空搜索')} onClick={() => setFilter('')}>
             <X size={15} />
           </button>
         ) : (
@@ -155,7 +157,7 @@ function SidebarNav({ lessons, l, go, done, marks, search, hide, toggle, progres
                     ref={a.id === l.id ? chosen : null}
                     onClick={() => go(a.id, -1)}
                     className={'course' + (a.id === l.id ? ' current' : '')}
-                    title={a.title + ' · ' + a.en}
+                    title={a.title + ' · ' + a.otherTitle}
                     aria-current={a.id === l.id ? 'page' : undefined}
                   >
                     {done.includes(a.id) ? (
@@ -178,15 +180,18 @@ function SidebarNav({ lessons, l, go, done, marks, search, hide, toggle, progres
         {!items.length && (
           <div className="sideEmpty">
             {only && !marks.length
-              ? '还没有收藏课程，点击课文旁的书签即可收藏。'
-              : '没有找到相关课程'}
+              ? tr(
+                  'Bookmark a lesson to see it here.',
+                  '还没有收藏课程，点击课文旁的书签即可收藏。',
+                )
+              : tr('No matching lessons', '没有找到相关课程')}
             <button
               onClick={() => {
                 setOnly(false)
                 setFilter('')
               }}
             >
-              查看全部课程
+              {tr('All lessons', '查看全部课程')}
             </button>
           </div>
         )}
@@ -194,10 +199,10 @@ function SidebarNav({ lessons, l, go, done, marks, search, hide, toggle, progres
           Postgres by Example · CC BY 4.0
         </button>
       </nav>
-      <button className="progress" title="查看学习进度" onClick={progress}>
+      <button className="progress" title={tr('View progress', '查看学习进度')} onClick={progress}>
         <div>
           <GraduationCap size={17} />
-          <b>学习进度</b>
+          <b>{tr('Progress', '学习进度')}</b>
           <span>
             {done.length} / {lessons.length}
           </span>
@@ -216,7 +221,17 @@ function parseHash(lessons) {
   if (!lessons[id - 1].tasks[i]) i = -1
   return [id, i]
 }
-function App({ lessons, info }) {
+function App({ courses, info }) {
+  const [locale, setLocale] = useState(language)
+  const lessons = courses[locale]
+  const alternate = courses[locale === 'en' ? 'zh' : 'en']
+  function switchLanguage() {
+    const atTop = window.scrollY < 5
+    setLanguage(locale === 'en' ? 'zh' : 'en')
+    setLocale(language)
+    if (atTop) requestAnimationFrame(() => window.scrollTo(0, 0))
+    setStatus('')
+  }
   const [[id, i], setLoc] = useState(() => parseHash(lessons)),
     l = lessons[id - 1],
     t = l.tasks[i]
@@ -276,7 +291,12 @@ function App({ lessons, info }) {
         (s.resultIndex >= 0 && !data.results[s.resultIndex]) ||
         (s.resultIndex === -1 && !data.issue)
       )
-        return toast('本次运行已切换，可在引用预览中查看历史结果')
+        return toast(
+          tr(
+            'This run has changed. See the saved result in the citation preview.',
+            '本次运行已切换，可在引用预览中查看历史结果',
+          ),
+        )
       setView(s.locator === 'tables' ? 'tables' : 'result')
       if (Number.isInteger(s.resultIndex)) setIdx(s.resultIndex)
     } else go(s.lessonId, s.taskIndex ?? -1)
@@ -302,7 +322,7 @@ function App({ lessons, info }) {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setStatus(''), 2300)
   }
-  async function copy(s, hint = '已复制') {
+  async function copy(s, hint = tr('Copied', '已复制')) {
     try {
       await navigator.clipboard.writeText(s)
       toast(hint)
@@ -343,7 +363,12 @@ function App({ lessons, info }) {
       setData(payload)
       setIdx(pick(payload))
       if (t && !selected && text.trim() !== t.solution.trim() && !d.issue) {
-        if (t.errorCode) setComparison('这道题需要触发 ' + t.errorCode + '，本次执行未触发。')
+        if (t.errorCode)
+          setComparison(
+            tr('This exercise expects error ', '这道题需要触发 ') +
+              t.errorCode +
+              tr(', which did not occur.', '，本次执行未触发。'),
+          )
         else if (
           ![2, 13, 14, 22, 23, 41, 43, 44, 45, 50, 51, 53, 54, 56].includes(id) &&
           !(id === 1 && i === 1)
@@ -356,8 +381,14 @@ function App({ lessons, info }) {
               const ref = onlyRows(other)
               if (!ref.length || other.results.some((r) => r.count > 500)) return
               if (JSON.stringify(mine) === JSON.stringify(ref))
-                setComparison('返回的数据与参考结果一致。')
-              else setComparison('本次结果和参考结果有差异。请检查返回值、行序和结果组数。')
+                setComparison(tr('Your results match the reference.', '返回的数据与参考结果一致。'))
+              else
+                setComparison(
+                  tr(
+                    'Your results differ. Check the values, row order and number of result sets.',
+                    '本次结果和参考结果有差异。请检查返回值、行序和结果组数。',
+                  ),
+                )
             })
             .catch(() => {})
         }
@@ -372,13 +403,13 @@ function App({ lessons, info }) {
           i,
           name: t?.title || l.title,
           sql: text,
-          time: new Date().toLocaleString('zh-CN', {
+          time: new Date().toLocaleString(tr('en-US', 'zh-CN'), {
             month: '2-digit',
             day: '2-digit',
             hour: '2-digit',
             minute: '2-digit',
           }),
-          status: d.issue ? d.issue.code || '报错' : d.ms + ' ms',
+          status: d.issue ? d.issue.code || tr('Error', '报错') : d.ms + ' ms',
         }
         setHistory((prev) =>
           [h, ...prev.filter((item) => item.sql !== text || item.id !== id || item.i !== i)].slice(
@@ -391,10 +422,13 @@ function App({ lessons, info }) {
       if (n === token.current) {
         setData({
           issue: {
-            phase: '连接练习库',
+            phase: tr('Connecting to the database', '连接练习库'),
             message:
               !__PAGES__ && e.message === 'Failed to fetch'
-                ? '服务未连接，请重新打开「启动练习.command」。'
+                ? tr(
+                    'Start the local server and try again.',
+                    '服务未连接，请重新打开「启动练习.command」。',
+                  )
                 : e.message,
           },
           id,
@@ -413,7 +447,14 @@ function App({ lessons, info }) {
   useEffect(() => {
     const restore = override.current
     override.current = null
-    const text = restore ?? read('draft:' + key, defaultSQL)
+    const other = alternate[id - 1]
+    const altSQL = !t
+      ? other.example
+      : own
+        ? '-- ' + other.tasks[i].title + '\n\n'
+        : other.tasks[i].solution
+    const draft = read('draft:' + key, defaultSQL)
+    const text = restore ?? (draft === altSQL ? defaultSQL : draft)
     setSql(text)
     save('where', [id, i])
     setView('result')
@@ -426,7 +467,7 @@ function App({ lessons, info }) {
     if (!t && text === l.example) run(text, false, true)
     if (restore !== null) save('draft:' + key, restore)
     if (innerWidth <= 760 && !restore) window.scrollTo(0, 0)
-  }, [key])
+  }, [key, locale])
   useEffect(() => {
     const handler = (e) => {
       if (e.key === 'Escape') {
@@ -470,12 +511,16 @@ function App({ lessons, info }) {
       override.current = h.sql
       go(h.id, h.i)
     }
-    toast('已载入历史 SQL')
+    toast(tr('SQL loaded from history', '已载入历史 SQL'))
   }
   function toggleDone(next = false) {
     const val = next || !finished
     setDone((prev) => (val ? [...new Set([...prev, id])] : prev.filter((n) => n !== id)))
-    toast(val ? '已完成第 ' + num(id) + ' 课' : '已取消完成标记')
+    toast(
+      val
+        ? tr('Completed lesson ', '已完成第 ') + num(id) + tr('', ' 课')
+        : tr('Lesson marked incomplete', '已取消完成标记'),
+    )
     if (next) {
       if (id < 57) go(id + 1, -1)
       else setModal('progress')
@@ -521,23 +566,39 @@ function App({ lessons, info }) {
         </button>
         <div className="crumbs">
           <button
-            title={collapsed || focus ? '展开课程目录' : '收起课程目录'}
+            title={
+              collapsed || focus
+                ? tr('Show lessons', '展开课程目录')
+                : tr('Hide lessons', '收起课程目录')
+            }
             className="tog"
             onClick={toggleNav}
           >
             <PanelLeft size={19} />
-            {overlay && <span>目录</span>}
+            {overlay && <span>{tr('Lessons', '目录')}</span>}
           </button>
           <i />
           <button className="level" onClick={openInfo}>
-            PostgreSQL 实战教程
+            {tr('PostgreSQL tutorial', 'PostgreSQL 实战教程')}
           </button>
           <ChevronRight />
           <span>{l.group}</span>
           <ChevronRight />
-          <strong>第 {num(id)} 课</strong>
+          <strong>
+            {tr('Lesson', '第')} {num(id)} {tr('', '课')}
+          </strong>
         </div>
         <div className="headerActions">
+          <button
+            type="button"
+            className="locale-toggle"
+            onClick={switchLanguage}
+            title={tr('切换到中文', 'Switch to English')}
+            lang={tr('zh-CN', 'en')}
+          >
+            <Languages size={16} />
+            {tr('中文', 'English')}
+          </button>
           <button className="online" onClick={openInfo}>
             <span />
             PostgreSQL {info.version}
@@ -554,14 +615,14 @@ function App({ lessons, info }) {
           <button
             className="assistant"
             aria-expanded={chat}
-            title={chat ? '收起助手' : '打开助手'}
+            title={chat ? tr('Hide assistant', '收起助手') : tr('Open assistant', '打开助手')}
             onClick={() => {
               setChat(!chat)
               setPeek(false)
             }}
           >
             <Sparkles size={17} />
-            AI 学习助手
+            {tr('AI Tutor', 'AI 学习助手')}
           </button>
         </div>
       </header>
@@ -592,7 +653,9 @@ function App({ lessons, info }) {
             }}
             toggleBook={() => {
               setMarks(book ? marks.filter((n) => n !== id) : [...marks, id])
-              toast(book ? '已取消收藏' : '已加入收藏')
+              toast(
+                book ? tr('Bookmark removed', '已取消收藏') : tr('Bookmark added', '已加入收藏'),
+              )
             }}
             toggleTask={() => {
               const m = { ...master, [id + '-' + i]: !tasksDone[i] }
@@ -601,14 +664,14 @@ function App({ lessons, info }) {
             }}
             fill={() => {
               change(t.solution)
-              toast('已载入参考 SQL')
+              toast(tr('Sample solution loaded', '已载入参考 SQL'))
             }}
             ask={() => openTutor(undefined, true)}
           />
         )}
         <div className="workspace" ref={editorBox} style={{ '--ratio': split + '%' }}>
           <Editor
-            key={key}
+            key={key + locale}
             {...{
               value: sql,
               onChange: change,
@@ -622,7 +685,7 @@ function App({ lessons, info }) {
             }}
             reset={() => {
               if (sql === defaultSQL) {
-                toast('当前已是初始代码')
+                toast(tr('Already using the original SQL', '当前已是初始代码'))
                 return
               }
               setModal('reset')
@@ -633,7 +696,10 @@ function App({ lessons, info }) {
             className="resize"
             onPointerDown={drag}
             onDoubleClick={() => setSplit(55)}
-            title="拖动调整编辑器高度，双击恢复"
+            title={tr(
+              'Drag to resize the editor. Double-click to reset.',
+              '拖动调整编辑器高度，双击恢复',
+            )}
           >
             <span />
           </div>
@@ -681,42 +747,71 @@ function App({ lessons, info }) {
       />
       {modal && (
         <div className="modal" role="dialog" aria-modal="true">
-          <button title="关闭" className="close" onClick={() => setModal('')}>
+          <button title={tr('Close', '关闭')} className="close" onClick={() => setModal('')}>
             <X size={19} />
           </button>
           {modal === 'info' ? (
             <>
-              <h2>练习环境</h2>
+              <h2>{tr('Practice database', '练习环境')}</h2>
               <p>
-                {__PAGES__ ? '浏览器内运行的 PGlite · PostgreSQL' : '本机 PostgreSQL'}{' '}
-                {info.version} ·
-                每次运行都会创建独立的临时库。可以放心改表，运行结束后会自动清理。草稿、最近 24
-                次运行和学习进度保存在当前浏览器。每组最多展示 500 行，较大结果会截断。
+                {__PAGES__
+                  ? tr('PGlite in your browser · PostgreSQL', '浏览器内运行的 PGlite · PostgreSQL')
+                  : tr('Local PostgreSQL', '本机 PostgreSQL')}{' '}
+                {info.version}{' '}
+                {tr(
+                  '· Every run starts in a separate temporary database. Your changes to tables disappear afterwards. This browser keeps your drafts, progress and 24 most recent runs. Each result shows up to 500 rows.',
+                  '· 每次运行都会创建独立的临时库。可以放心改表，运行结束后会自动清理。草稿、最近 24 次运行和学习进度保存在当前浏览器。每组最多展示 500 行，较大结果会截断。',
+                )}
               </p>
               <p>
-                按 ⌘ Enter 或 Ctrl Enter
-                运行全部代码。选中部分代码时只执行选中内容，需要的建表和写入语句请一同选中。
+                {tr(
+                  'Press ⌘ Enter or Ctrl Enter to run the script. When you select SQL, only the selection runs. Include any statements needed to create and populate the tables.',
+                  '按 ⌘ Enter 或 Ctrl Enter 运行全部代码。选中部分代码时只执行选中内容，需要的建表和写入语句请一同选中。',
+                )}
               </p>
-              <h3>第 {num(id)} 课 · 初始化脚本</h3>
+              <h3>
+                {tr('Lesson', '第')} {num(id)} {tr('· Setup SQL', '课 · 初始化脚本')}
+              </h3>
               <p>
-                {t ? '练习会预先执行本课的准备脚本和原始示例。' : '示例只预先执行下方准备脚本。'}
+                {t
+                  ? tr(
+                      'Exercises run the setup and original example before your SQL.',
+                      '练习会预先执行本课的准备脚本和原始示例。',
+                    )
+                  : tr(
+                      'Examples run the setup below before your SQL.',
+                      '示例只预先执行下方准备脚本。',
+                    )}
               </p>
               <pre>
-                {[l.setup, t ? l.example : ''].filter(Boolean).join('\n\n') || '本课从空库开始。'}
+                {[l.setup, t ? l.example : ''].filter(Boolean).join('\n\n') ||
+                  tr('This lesson starts with an empty database.', '本课从空库开始。')}
               </pre>
               <p>
-                支持课程中的 psql 查看命令与虚拟文件。
+                {tr(
+                  'You can use the psql shortcuts and virtual files in the lessons. ',
+                  '支持课程中的 psql 查看命令与虚拟文件。',
+                )}
                 {__PAGES__
-                  ? '第 46、49 课以已提交的数据快照演示双会话读取。第 54 课用临时表演示水果表的备份和还原。要操作双连接、pg_dump 与 pg_restore，可下载本机版。'
-                  : '第 46、49 课用 -- @A 和 -- @B 切换连接。第 54 课用 -- @dump、-- @list、-- @restore、-- @schema 操作临时备份。'}
-                第 55 课的演示角色由环境准备。
+                  ? tr(
+                      'Lessons 46 and 49 use committed snapshots to demonstrate two sessions. Lesson 54 uses a temporary table to demonstrate backup and restore. Use the local edition for independent sessions, pg_dump and pg_restore. ',
+                      '第 46、49 课以已提交的数据快照演示双会话读取。第 54 课用临时表演示水果表的备份和还原。要操作双连接、pg_dump 与 pg_restore，可下载本机版。',
+                    )
+                  : tr(
+                      'Switch sessions with -- @A and -- @B in lessons 46 and 49. In lesson 54, use -- @dump, -- @list, -- @restore and -- @schema to manage a temporary backup. ',
+                      '第 46、49 课用 -- @A 和 -- @B 切换连接。第 54 课用 -- @dump、-- @list、-- @restore、-- @schema 操作临时备份。',
+                    )}
+                {tr(
+                  'Lesson 55 includes the roles needed for its examples.',
+                  '第 55 课的演示角色由环境准备。',
+                )}
               </p>
               <small>
-                改编自{' '}
+                {tr('Adapted from', '改编自')}{' '}
                 <a href={repo} target="_blank" rel="noreferrer">
                   Dariush Abbasi · Postgres by Example
                 </a>
-                （ffde0d3），采用{' '}
+                {tr('(ffde0d3), licensed under', '（ffde0d3），采用')}{' '}
                 <a
                   href="https://creativecommons.org/licenses/by/4.0/"
                   target="_blank"
@@ -724,16 +819,20 @@ function App({ lessons, info }) {
                 >
                   CC BY 4.0
                 </a>
-                。本版翻译、重写讲解与 SQL，拆分练习并补充测试数据和答案。
+                {tr(
+                  '. This edition revises the explanations and SQL, splits the exercises into steps, and adds sample data and solutions.',
+                  '。本版翻译、重写讲解与 SQL，拆分练习并补充测试数据和答案。',
+                )}
               </small>
             </>
           ) : modal === 'progress' ? (
             <>
-              <h2>学习进度</h2>
+              <h2>{tr('Progress', '学习进度')}</h2>
               <p>
-                已完成 {done.length} / 57 课，已标记掌握{' '}
+                {tr('Completed', '已完成')} {done.length}{' '}
+                {tr('/ 57 lessons. Exercises mastered', '/ 57 课，已标记掌握')}{' '}
                 {Object.values(master).filter(Boolean).length} /{' '}
-                {lessons.reduce((sum, a) => sum + a.tasks.length, 0)} 题。
+                {lessons.reduce((sum, a) => sum + a.tasks.length, 0)} {tr('.', '题。')}
               </p>
               <div className="overview">
                 {lessons.map((a) => (
@@ -754,16 +853,23 @@ function App({ lessons, info }) {
                   setModal('')
                 }}
               >
-                {finished ? '将本课改为未完成' : '标记本课已完成'}
+                {finished
+                  ? tr('Mark lesson incomplete', '将本课改为未完成')
+                  : tr('Mark lesson complete', '标记本课已完成')}
               </button>
             </>
           ) : modal === 'reset' ? (
             <>
-              <h2>重置当前代码？</h2>
-              <p>会恢复当前脚本的初始内容。你的学习进度和运行历史都会保留。</p>
+              <h2>{tr('Reset this script?', '重置当前代码？')}</h2>
+              <p>
+                {tr(
+                  'Restore the original SQL for this exercise. Your progress and run history will stay intact.',
+                  '会恢复当前脚本的初始内容。你的学习进度和运行历史都会保留。',
+                )}
+              </p>
               <div className="confirm">
                 <button className="secondary" onClick={() => setModal('')}>
-                  取消
+                  {tr('Cancel', '取消')}
                 </button>
                 <button
                   className="primary"
@@ -771,16 +877,16 @@ function App({ lessons, info }) {
                     change(defaultSQL)
                     setData(null)
                     setModal('')
-                    toast('已重置代码')
+                    toast(tr('Script reset', '已重置代码'))
                   }}
                 >
-                  重置代码
+                  {tr('Reset SQL', '重置代码')}
                 </button>
               </div>
             </>
           ) : (
             <>
-              <h2>手动复制</h2>
+              <h2>{tr('Copy text', '手动复制')}</h2>
               <textarea readOnly value={tip} autoFocus onFocus={(e) => e.target.select()} />
             </>
           )}
@@ -796,9 +902,30 @@ function App({ lessons, info }) {
   )
 }
 const root = createRoot(document.getElementById('root'))
+const json = async (path) => {
+  const response = await fetch(path)
+  if (!response.ok) throw Error(String(response.status))
+  return response.json()
+}
 Promise.all([
-  fetch(__PAGES__ ? __LESSONS__ : './lessons.json').then((r) => r.json()),
-  __PAGES__ ? { version: '19.0' } : fetch('/api/info').then((r) => r.json()),
+  json(__PAGES__ ? __LESSONS_EN__ : './lessons.en.json'),
+  json(__PAGES__ ? __LESSONS__ : './lessons.json'),
+  __PAGES__ ? { version: '19.0' } : json('/api/info'),
 ])
-  .then(([lessons, info]) => root.render(<App lessons={lessons} info={info} />))
-  .catch(() => root.render(<p>课程载入失败，请检查连接后刷新页面。</p>))
+  .then(([en, zh, info]) => {
+    for (const [index, item] of en.entries()) {
+      item.otherTitle = zh[index].title
+      zh[index].otherTitle = item.title
+    }
+    root.render(<App courses={{ en, zh }} info={info} />)
+  })
+  .catch(() =>
+    root.render(
+      <p>
+        {tr(
+          'Could not load lessons. Check your connection and refresh the page.',
+          '课程载入失败，请检查连接后刷新页面。',
+        )}
+      </p>,
+    ),
+  )

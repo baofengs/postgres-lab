@@ -1,3 +1,6 @@
+import { tr } from './language.mjs'
+import { ChatHistory } from './ChatHistory'
+import { useChatHistory } from './useChatHistory'
 import React, { forwardRef, useState, useEffect, useRef, useImperativeHandle, useMemo } from 'react'
 import {
   Sparkles,
@@ -12,7 +15,6 @@ import {
   ArrowUp,
   Square,
   RotateCw,
-  Trash2,
   Copy,
   ChevronDown,
   CodeXml,
@@ -20,7 +22,6 @@ import {
   Lightbulb,
   Layers,
   AlertCircle,
-  MessageSquare,
   Quote,
   ArrowDown,
   TextQuote,
@@ -35,7 +36,7 @@ import {
 import { ModelSettings } from './ModelSettings'
 import { Answer, Citation, summary } from './Answer'
 import { buildGuide, localAnswer } from './guide.mjs'
-import { agentRequest, streamReply, snippet, readChat, cacheChat, pages } from './chat.mjs'
+import { agentRequest, streamReply, snippet, pages } from './chat.mjs'
 
 export const inline = (s) =>
   String(s ?? '')
@@ -49,9 +50,14 @@ export const inline = (s) =>
         p
       ),
     )
-const newThread = () => ({ id: crypto.randomUUID(), turns: [] })
 const two = (n) => String(n).padStart(2, '0')
-const labels = { lesson: '课文', result: '结果', sql: 'SQL', question: '问题', answer: '引用' }
+const labels = () => ({
+  lesson: tr('Lesson', '课文'),
+  result: tr('Result', '结果'),
+  sql: 'SQL',
+  question: tr('Question', '问题'),
+  answer: tr('Quote', '引用'),
+})
 function Quoted({ items, tools, remove }) {
   return (
     <div className="quote-stack">
@@ -59,12 +65,12 @@ function Quoted({ items, tools, remove }) {
         <div className="attached" key={j}>
           <Citation items={[s]} tools={tools} card>
             <span>
-              <strong>{s.title || labels[s.kind]}</strong>
+              <strong>{s.title || labels()[s.kind]}</strong>
               <span>{summary(s.text, 90)}</span>
             </span>
           </Citation>
           {remove && (
-            <button onClick={() => remove(j)} title="移除引用">
+            <button onClick={() => remove(j)} title={tr('Remove quote', '移除引用')}>
               <X size={14} />
             </button>
           )}
@@ -79,7 +85,7 @@ function Reply({ turn: t, last, busy, tools, copy, retry }) {
     new RegExp('(?:\\[|【|[,，、 ]+)' + s.id + '(?:\\]|】|[,，、 ])', 'i').test(t.content),
   )
   return (
-    <article className="turn">
+    <article className="turn" data-turn-id={t.id}>
       <div className="ask-block">
         {t.quotes?.length > 0 && <Quoted items={t.quotes} tools={tools} />}
         <div className="question-text">{t.question}</div>
@@ -89,14 +95,29 @@ function Reply({ turn: t, last, busy, tools, copy, retry }) {
           {t.online ? <Sparkles /> : <BookOpen />}
         </span>
         <b>{t.label}</b>
-        <small>第 {two(t.lessonId)} 课</small>
-        {t.trimmed && <small title="按照模型窗口裁剪过长的引用、历史或运行数据">已精简</small>}
+        <small>
+          {tr('Lesson', '第')} {two(t.lessonId)} {tr('', '课')}
+        </small>
+        {t.trimmed && (
+          <small
+            title={tr(
+              'Some context was shortened to fit the model window',
+              '按照模型窗口裁剪过长的引用、历史或运行数据',
+            )}
+          >
+            {tr('Shortened', '已精简')}
+          </small>
+        )}
       </div>
       {!!t.content && <Answer text={t.content} sources={refs} tools={tools} />}
       {t.loading && (
         <div className="wait-chat">
           <LoaderCircle size={14} className="spin" />
-          {t.retrying ? '正在压缩上下文并重试…' : t.content ? '正在回答…' : '正在思考…'}
+          {t.retrying
+            ? tr('Shortening the context and retrying…', '正在压缩上下文并重试…')
+            : t.content
+              ? tr('Answering…', '正在回答…')
+              : tr('Thinking…', '正在思考…')}
         </div>
       )}
       {t.error && (
@@ -111,7 +132,9 @@ function Reply({ turn: t, last, busy, tools, copy, retry }) {
             <details className="refs">
               <summary>
                 <BookOpen size={14} />
-                {used.length ? '引用原文' : '相关资料'} · {used.length || refs.length}
+                {used.length
+                  ? tr('Citations', '引用原文')
+                  : tr('Related sources', '相关资料')} · {used.length || refs.length}
                 <ChevronDown />
               </summary>
               <Quoted items={used.length ? used : refs} tools={tools} />
@@ -130,13 +153,13 @@ function Reply({ turn: t, last, busy, tools, copy, retry }) {
                 }
               >
                 <Copy />
-                复制回答
+                {tr('Copy answer', '复制回答')}
               </button>
             )}
             {last && (
               <button disabled={busy} onClick={() => retry(t)}>
                 <RotateCw />
-                {t.error ? '重试' : '重新回答'}
+                {t.error ? tr('Retry', '重试') : tr('Regenerate', '重新回答')}
               </button>
             )}
             {t.content && (
@@ -146,13 +169,13 @@ function Reply({ turn: t, last, busy, tools, copy, retry }) {
                     kind: 'answer',
                     lessonId: t.lessonId,
                     taskIndex: t.taskIndex,
-                    title: '助手回复',
+                    title: tr('Tutor reply', '助手回复'),
                     text: t.content,
                   })
                 }
               >
                 <Quote />
-                追问
+                {tr('Follow up', '追问')}
               </button>
             )}
           </div>
@@ -166,7 +189,22 @@ const selectedModelKey = pages
   : 'pglab:selected-model'
 
 export const Tutor = forwardRef(function Tutor(
-  { open, close, lesson, lessons, sql, data, idx, taskIndex, copy, toast, locate, insert, setPane },
+  {
+    open,
+    close,
+    lesson,
+    lessons,
+    go,
+    sql,
+    data,
+    idx,
+    taskIndex,
+    copy,
+    toast,
+    locate,
+    insert,
+    setPane,
+  },
   ref,
 ) {
   const [profiles, setProfiles] = useState([]),
@@ -175,12 +213,9 @@ export const Tutor = forwardRef(function Tutor(
   const [draft, setDraft] = useState(''),
     [quotes, setQuotes] = useState([]),
     [include, setInclude] = useState(true)
-  const [threads, setThreads] = useState(() => {
-    const all = readChat()
-    return all.length ? all : [newThread()]
-  })
+  const { threads, ready, warning, select, begin, remove } = useChatHistory()
+  const [visibleTurns, setVisibleTurns] = useState(30)
   const [layer, setLayer] = useState(''),
-    [query, setQuery] = useState(''),
     [busy, setBusy] = useState(false),
     [jump, setJump] = useState(false)
   const [modelQuery, setModelQuery] = useState('')
@@ -195,7 +230,7 @@ export const Tutor = forwardRef(function Tutor(
     turns = current.turns,
     profile = profiles.find((p) => p.id === chosen)
   const edited = !!data && data.sql !== sql && !data.selected
-  const brief = profile?.name || '课内检索'
+  const brief = profile?.name || tr('Course search', '课内检索')
   function updateProfiles(list, id) {
     setProfiles(list)
     setChosen(id || '')
@@ -224,14 +259,10 @@ export const Tutor = forwardRef(function Tutor(
     return () => cancel.current?.abort()
   }, [])
   useEffect(() => {
-    if (!busy) cacheChat(threads)
-  }, [threads, busy])
-  useEffect(() => {
     if (!open) setLayer('')
   }, [open])
   useEffect(() => {
     if (layer !== 'models') setModelQuery('')
-    if (layer !== 'history') setQuery('')
     const key = (e) => {
       if (e.key === 'Escape' && layer && layer !== 'settings') {
         setLayer('')
@@ -265,7 +296,7 @@ export const Tutor = forwardRef(function Tutor(
     const item = {
       ...q,
       text: snippet(q.text.trim()),
-      title: String(q.title || '选中内容').slice(0, 60),
+      title: String(q.title || tr('Selection', '选中内容')).slice(0, 60),
     }
     if (
       quotes.some(
@@ -277,14 +308,25 @@ export const Tutor = forwardRef(function Tutor(
               x.anchor === item.anchor)),
       )
     ) {
-      toast('这段内容已经在提问里')
+      toast(tr('Already attached', '这段内容已经在提问里'))
       return
     }
     if (quotes.length >= 8) {
-      toast('一次最多引用 8 段，请先移除部分引用')
+      toast(
+        tr(
+          'Remove a quote before adding more. You can attach up to eight.',
+          '一次最多引用 8 段，请先移除部分引用',
+        ),
+      )
       return
     }
-    if (q.text.length > 12000) toast('这段较长，已保留开头和结尾，发送前可预览')
+    if (q.text.length > 12000)
+      toast(
+        tr(
+          'Long selection shortened to the start and end. Preview it before sending.',
+          '这段较长，已保留开头和结尾，发送前可预览',
+        ),
+      )
     setQuotes((prev) => [...prev, item])
     setLayer('')
     focus()
@@ -294,7 +336,14 @@ export const Tutor = forwardRef(function Tutor(
     if (q) attach(q)
     if (explain)
       setDraft(
-        (prev) => prev || (q ? '解释选中的内容' : '为什么会报错？请结合我的 SQL，指出原因和改法。'),
+        (prev) =>
+          prev ||
+          (q
+            ? tr('Explain the selection', '解释选中的内容')
+            : tr(
+                'What caused this error? Show me how to fix my SQL.',
+                '为什么会报错？请结合我的 SQL，指出原因和改法。',
+              )),
       )
     focus()
   }
@@ -328,21 +377,20 @@ export const Tutor = forwardRef(function Tutor(
       includeContext: profile ? include : true,
     }
   }
-  function updateTurn(id, patch) {
-    setThreads((prev) =>
-      prev.map((th, i) =>
-        i ? th : { ...th, turns: th.turns.map((t) => (t.id === id ? { ...t, ...patch } : t)) },
-      ),
-    )
-  }
   async function send(value = draft, again = null) {
     const selected = again?.quotes || quotes
-    const question = value.trim() || (selected.length ? '解释选中的内容' : '')
-    if (!question || busy || cancel.current) return
+    const question =
+      value.trim() || (selected.length ? tr('Explain the selection', '解释选中的内容') : '')
+    if (!ready || !question || busy || cancel.current) return
     if (again && (again.lessonId !== lesson.id || again.taskIndex !== taskIndex)) {
       setDraft(question)
       setQuotes(selected)
-      toast('已切换课程，请确认当前资料后再发送')
+      toast(
+        tr(
+          'The lesson changed. Check the context before sending.',
+          '已切换课程，请确认当前资料后再发送',
+        ),
+      )
       focus()
       return
     }
@@ -369,23 +417,17 @@ export const Tutor = forwardRef(function Tutor(
       setDraft('')
       setQuotes([])
     }
-    setThreads((prev) => [
-      {
-        ...prev[0],
-        turns: [...(again ? prev[0].turns.slice(0, -1) : prev[0].turns), turn].slice(-60),
-      },
-      ...prev.slice(1),
-    ])
+    const patch = begin(turn, again?.id)
     const controller = new AbortController()
     cancel.current = controller
     setBusy(true)
-    const patch = (values) => updateTurn(turn.id, values)
     try {
       if (!profile) {
         const local = localAnswer(options)
         patch({
           ...local,
-          trimmed: local.trimmed || selected.some((q) => q.text.includes('…已截取首尾…')),
+          trimmed:
+            local.trimmed || selected.some((q) => q.text.includes(tr('…excerpt…', '…已截取首尾…'))),
         })
       } else {
         const answer = async (compact) => {
@@ -410,9 +452,9 @@ export const Tutor = forwardRef(function Tutor(
     } catch (e) {
       patch({
         error: controller.signal.aborted
-          ? '已停止生成。'
+          ? tr('Stopped.', '已停止生成。')
           : !pages && e.message === 'Failed to fetch'
-            ? '本地服务未连接，请检查启动器。'
+            ? tr('Check that the local server is running.', '本地服务未连接，请检查启动器。')
             : e.message,
       })
     } finally {
@@ -428,21 +470,49 @@ export const Tutor = forwardRef(function Tutor(
     focus()
   }
   function create() {
-    if (busy) return
-    setThreads((prev) => (prev[0].turns.length ? [newThread(), ...prev].slice(0, 20) : prev))
+    if (busy || !ready) return
+    if (turns.length) select(null)
     setQuotes([])
     setDraft('')
     setLayer('')
+    setVisibleTurns(30)
     stick.current = true
     focus()
   }
-  function loadThread(thread) {
-    setThreads((prev) => [thread, ...prev.filter((m) => m.id !== thread.id && m.turns.length)])
-    stick.current = true
+  function loadThread(thread, turn) {
+    const index = thread.turns.findIndex((t) => t.id === turn?.id)
+    const latest = index === -1 || index === thread.turns.length - 1
+    setVisibleTurns(latest ? 30 : Math.max(30, thread.turns.length - index))
+    stick.current = latest
+    select(thread)
     setQuotes([])
     setDraft('')
+    setJump(false)
     setLayer('')
+    if (turn && lessons[turn.lessonId - 1]) {
+      go(turn.lessonId, lessons[turn.lessonId - 1].tasks[turn.taskIndex] ? turn.taskIndex : -1)
+      if (!latest)
+        requestAnimationFrame(() => {
+          const target = Array.from(feed.current?.querySelectorAll('.turn') || []).find(
+            (el) => el.dataset.turnId === turn.id,
+          )
+          target?.scrollIntoView({ block: 'start' })
+        })
+    }
     focus()
+  }
+  async function removeHistory(id, chapter) {
+    await remove(id, chapter)
+    if (
+      id === current.id ||
+      (!id && (chapter == null || turns.some((t) => t.lessonId === chapter)))
+    ) {
+      setQuotes([])
+      setDraft('')
+      setJump(false)
+      setVisibleTurns(30)
+      stick.current = true
+    }
   }
   function resize(e) {
     e.preventDefault()
@@ -462,7 +532,7 @@ export const Tutor = forwardRef(function Tutor(
     e.preventDefault()
     attach({
       text,
-      title: '粘贴的内容 · ' + text.length + ' 字',
+      title: tr('Pasted text · ', '粘贴的内容 · ') + text.length + tr(' characters', ' 字'),
       kind: 'question',
       lessonId: lesson.id,
       taskIndex,
@@ -470,35 +540,42 @@ export const Tutor = forwardRef(function Tutor(
   }
   const presets = quotes.length
     ? [
-        [Quote, '解释选中的内容'],
-        [Lightbulb, '结合选中内容给我一个例子'],
+        [Quote, tr('Explain the selection', '解释选中的内容')],
+        [Lightbulb, tr('Give me an example using this selection', '结合选中内容给我一个例子')],
       ]
     : [
-        [CodeXml, '解释这段 SQL'],
-        [data?.issue ? AlertCircle : Table2, data?.issue ? '为什么会报错？' : '如何解读练习结果？'],
+        [CodeXml, tr('Explain this SQL', '解释这段 SQL')],
+        [
+          data?.issue ? AlertCircle : Table2,
+          data?.issue
+            ? tr('Why did this fail?', '为什么会报错？')
+            : tr('Explain the results', '如何解读练习结果？'),
+        ],
         [
           Lightbulb,
           task
-            ? '给我一点解题思路'
+            ? tr('Give me a hint', '给我一点解题思路')
             : lesson.id === 1
-              ? '为什么可以不写 FROM？'
+              ? tr('Why can I omit FROM?', '为什么可以不写 FROM？')
               : lesson.id === 46
-                ? '为什么两次查询结果不同？'
-                : '本课的关键知识点是什么？',
+                ? tr('Why do the two results differ?', '为什么两次查询结果不同？')
+                : tr('What are the key ideas?', '本课的关键知识点是什么？'),
         ],
       ]
   const prompt = () =>
-    buildGuide(args(draft || (quotes.length ? '解释选中的内容' : '请讲解这节课。'), quotes, hist))
+    buildGuide(
+      args(
+        draft ||
+          (quotes.length
+            ? tr('Explain the selection', '解释选中的内容')
+            : tr('Explain this lesson.', '请讲解这节课。')),
+        quotes,
+        hist,
+      ),
+    )
   const guide = layer === 'context' ? prompt() : null
   const modelRows = profiles.filter((p) =>
     [p.name, p.model, p.baseUrl].join(' ').toLowerCase().includes(modelQuery.toLowerCase()),
-  )
-  const matches = threads.filter(
-    (th) =>
-      th.turns.length &&
-      th.turns.some((t) =>
-        (t.question + ' ' + t.content).toLowerCase().includes(query.trim().toLowerCase()),
-      ),
   )
   const onScroll = () => {
     const el = feed.current
@@ -509,10 +586,10 @@ export const Tutor = forwardRef(function Tutor(
   }
   if (!open) return null
   return (
-    <aside className="guide-panel" aria-label="AI 学习助手" ref={panel}>
+    <aside className="guide-panel" aria-label={tr('AI Tutor', 'AI 学习助手')} ref={panel}>
       <div
         className="guide-drag"
-        title="拖动调整助手宽度，双击复原"
+        title={tr('Drag to resize the tutor. Double-click to reset.', '拖动调整助手宽度，双击复原')}
         onPointerDown={resize}
         onDoubleClick={() => setPane(0)}
       />
@@ -520,40 +597,70 @@ export const Tutor = forwardRef(function Tutor(
         <span className="agent-star">
           <Sparkles size={17} />
         </span>
-        <b>AI 学习助手</b>
-        <button onClick={create} disabled={busy} title="新对话" aria-label="新对话">
+        <b>{tr('AI Tutor', 'AI 学习助手')}</b>
+        <button
+          onClick={create}
+          disabled={busy || !ready}
+          title={tr('New chat', '新对话')}
+          aria-label={tr('New chat', '新对话')}
+        >
           <Plus />
         </button>
         <button
           className={layer === 'history' ? 'on' : ''}
           onClick={() => setLayer(layer === 'history' ? '' : 'history')}
-          disabled={busy}
-          title="搜索历史对话"
-          aria-label="搜索历史对话"
+          disabled={busy || !ready}
+          title={tr('Chat history', '搜索历史对话')}
+          aria-label={tr('Chat history', '搜索历史对话')}
         >
           <History />
         </button>
         <button
           onClick={() => setLayer('settings')}
-          title="模型设置"
-          aria-label="模型设置"
+          title={tr('Model settings', '模型设置')}
+          aria-label={tr('Model settings', '模型设置')}
           disabled={busy}
         >
           <Settings2 />
         </button>
-        <button onClick={close} title="收起助手" aria-label="收起助手">
+        <button
+          onClick={close}
+          title={tr('Hide assistant', '收起助手')}
+          aria-label={tr('Hide assistant', '收起助手')}
+        >
           <X />
         </button>
       </header>
       <div ref={feed} onScroll={onScroll} className="guide-feed overflow">
+        {turns.length > visibleTurns && (
+          <button
+            className="older-turns"
+            onClick={() => {
+              const oldHeight = feed.current.scrollHeight
+              setVisibleTurns((count) => count + 30)
+              requestAnimationFrame(() => {
+                if (feed.current) feed.current.scrollTop += feed.current.scrollHeight - oldHeight
+              })
+            }}
+          >
+            {tr('Show earlier messages', '查看更早的消息')}
+          </button>
+        )}
         {!turns.length ? (
           <div className="guide-hello">
             <div className="topic">
-              <BookOpen />第 {two(lesson.id)} 课<span>/</span>
+              <BookOpen />
+              {tr('Lesson', '第')} {two(lesson.id)} {tr('', '课')}
+              <span>/</span>
               <b>{task?.title || lesson.title}</b>
             </div>
-            <h2>想了解哪一部分？</h2>
-            <p>选中课文、SQL 或查询结果，点「添加到聊天」就能带着原文提问。</p>
+            <h2>{tr('What would you like to learn?', '想了解哪一部分？')}</h2>
+            <p>
+              {tr(
+                'Select text in the lesson, SQL or results and choose “Add to chat” to ask about it.',
+                '选中课文、SQL 或查询结果，点「添加到聊天」就能带着原文提问。',
+              )}
+            </p>
             <div className="guide-prompts">
               {presets.map(([Icon, s]) => (
                 <button
@@ -575,31 +682,35 @@ export const Tutor = forwardRef(function Tutor(
                   <Sparkles />
                 </span>
                 <div>
-                  <strong>接入你的 AI 模型</strong>
-                  <small>填写网关地址、模型名和 API Key</small>
+                  <strong>{tr('Connect an AI model', '接入你的 AI 模型')}</strong>
+                  <small>
+                    {tr('Set a gateway, model and API key', '填写网关地址、模型名和 API Key')}
+                  </small>
                 </div>
                 <ArrowRight />
               </button>
             )}
           </div>
         ) : (
-          turns.map((t, j) => (
-            <Reply
-              key={t.id}
-              turn={t}
-              last={j === turns.length - 1}
-              busy={busy}
-              tools={tools}
-              copy={copy}
-              retry={(turn) => send(turn.question, turn)}
-            />
-          ))
+          turns
+            .slice(-visibleTurns)
+            .map((t) => (
+              <Reply
+                key={t.id}
+                turn={t}
+                last={t.id === turns.at(-1).id}
+                busy={busy}
+                tools={tools}
+                copy={copy}
+                retry={(turn) => send(turn.question, turn)}
+              />
+            ))
         )}
       </div>
       <div className="compose-area">
         {jump && (
           <button
-            title="跳到最新消息"
+            title={tr('Jump to latest', '跳到最新消息')}
             className="latest"
             onClick={() => {
               feed.current.scrollTop = feed.current.scrollHeight
@@ -610,43 +721,51 @@ export const Tutor = forwardRef(function Tutor(
             <ArrowDown size={15} />
           </button>
         )}
+        {warning && (
+          <div className="chat-err" role="status">
+            {warning}
+          </div>
+        )}
         {profileError && (
           <div className="chat-err">
             {profileError}
-            <button onClick={load}>重新连接</button>
+            <button onClick={load}>{tr('Retry', '重新连接')}</button>
           </div>
         )}
         <div className="context-switch">
-          <button onClick={() => setLayer('context')} title="查看将发送的内容">
+          <button
+            onClick={() => setLayer('context')}
+            title={tr('Preview what will be sent', '查看将发送的内容')}
+          >
             <Layers size={14} />
             {profile && !include
-              ? '仅问题和引用'
-              : '第 ' +
+              ? tr('Question and quotes only', '仅问题和引用')
+              : tr('Lesson ', '第 ') +
                 two(lesson.id) +
-                ' 课 · ' +
+                tr(' · ', ' 课 · ') +
                 (data?.issue
-                  ? 'SQL 与报错'
+                  ? tr('SQL and error', 'SQL 与报错')
                   : data
                     ? edited
-                      ? 'SQL 与上次结果'
-                      : 'SQL 与结果'
-                    : '当前 SQL')}
+                      ? tr('SQL and previous results', 'SQL 与上次结果')
+                      : tr('SQL and results', 'SQL 与结果')
+                    : tr('Current SQL', '当前 SQL'))}
             <Eye size={14} />
           </button>
           {quotes.length > 0 ? (
-            <button onClick={() => setQuotes([])}>清除引用</button>
+            <button onClick={() => setQuotes([])}>{tr('Clear quotes', '清除引用')}</button>
           ) : (
             <button
               onClick={() =>
                 attach({
                   kind: 'sql',
                   text: sql,
-                  title: '当前 SQL',
+                  title: tr('Current SQL', '当前 SQL'),
                   lessonId: lesson.id,
                   taskIndex,
                 })
               }
-              title="引用编辑器内容"
+              title={tr('Attach editor contents', '引用编辑器内容')}
             >
               <Plus size={13} />
               SQL
@@ -668,13 +787,16 @@ export const Tutor = forwardRef(function Tutor(
             onChange={(e) => setDraft(e.target.value)}
             onPaste={paste}
             rows="2"
-            aria-label="提问"
+            aria-label={tr('Ask a question', '提问')}
             placeholder={
               quotes.length
-                ? '想问这段内容的什么问题？'
+                ? tr('Ask about the selection…', '想问这段内容的什么问题？')
                 : profile
-                  ? '输入问题，Shift + Enter 换行…'
-                  : '搜索课程知识，或选择模型提问…'
+                  ? tr(
+                      'Ask a question. Shift + Enter for a new line…',
+                      '输入问题，Shift + Enter 换行…',
+                    )
+                  : tr('Search lessons or choose a model…', '搜索课程知识，或选择模型提问…')
             }
             onKeyDown={(e) => {
               if (
@@ -691,7 +813,7 @@ export const Tutor = forwardRef(function Tutor(
           <div className="composer-tools">
             <button
               className="choose-model"
-              aria-label="选择模型"
+              aria-label={tr('Choose a model', '选择模型')}
               disabled={busy}
               onClick={() => setLayer(layer === 'models' ? '' : 'models')}
             >
@@ -701,15 +823,15 @@ export const Tutor = forwardRef(function Tutor(
             </button>
             <button
               className="transfer"
-              title="复制问题和上下文给 Codex"
-              aria-label="复制给 Codex"
+              title={tr('Copy the question and context for Codex', '复制问题和上下文给 Codex')}
+              aria-label={tr('Copy for Codex', '复制给 Codex')}
               onClick={() =>
                 copy(
                   prompt()
                     .messages.filter((m) => m.role !== 'system')
                     .map((m) => m.content)
                     .join('\n\n'),
-                  '已复制，可以粘贴到 Codex 对话',
+                  tr('Copied. Paste this into Codex.', '已复制，可以粘贴到 Codex 对话'),
                 )
               }
             >
@@ -719,17 +841,17 @@ export const Tutor = forwardRef(function Tutor(
               <button
                 className="send-chat"
                 onClick={() => cancel.current?.abort()}
-                aria-label="停止生成"
+                aria-label={tr('Stop generating', '停止生成')}
               >
                 <Square fill="currentColor" size={14} />
               </button>
             ) : (
               <button
                 className="send-chat"
-                disabled={!draft.trim() && !quotes.length}
+                disabled={!ready || (!draft.trim() && !quotes.length)}
                 onClick={() => send()}
-                title="发送 · Enter"
-                aria-label="发送"
+                title={tr('Send · Enter', '发送 · Enter')}
+                aria-label={tr('Send', '发送')}
               >
                 <ArrowUp size={19} />
               </button>
@@ -742,7 +864,7 @@ export const Tutor = forwardRef(function Tutor(
                   <Search size={15} />
                   <input
                     autoFocus
-                    placeholder="搜索模型或网关"
+                    placeholder={tr('Search models or gateways', '搜索模型或网关')}
                     value={modelQuery}
                     onChange={(e) => setModelQuery(e.target.value)}
                   />
@@ -752,7 +874,10 @@ export const Tutor = forwardRef(function Tutor(
                 <button onClick={() => choose(null)}>
                   <ScanSearch />
                   <span>
-                    课内检索<small>本机查找 57 课，不发送到模型</small>
+                    {tr('Course search', '课内检索')}
+                    <small>
+                      {tr('Search 57 lessons on this device', '本机查找 57 课，不发送到模型')}
+                    </small>
                   </span>
                   {!profile && <Check />}
                 </button>
@@ -771,73 +896,38 @@ export const Tutor = forwardRef(function Tutor(
               </div>
               <button onClick={() => setLayer('settings')}>
                 <Settings2 />
-                管理模型与网关
+                {tr('Manage models', '管理模型与网关')}
               </button>
             </div>
           )}
         </div>
         <footer>
           {profile
-            ? '发送至 ' + new URL(profile.baseUrl).host + ' · ' + profile.model
-            : '当前仅在本机检索课程'}
+            ? tr('Sending to ', '发送至 ') + new URL(profile.baseUrl).host + ' · ' + profile.model
+            : tr('Searching on this device', '当前仅在本机检索课程')}
           <button disabled={busy} onClick={() => setLayer('settings')}>
-            {profile ? '配置' : '配置模型'}
+            {profile ? tr('Settings', '配置') : tr('Set up model', '配置模型')}
           </button>
         </footer>
       </div>
       {layer === 'history' && (
-        <section className="guide-sub">
-          <header>
-            <b>历史对话</b>
-            <button title="关闭历史" onClick={() => setLayer('')}>
-              <X size={17} />
-            </button>
-          </header>
-          <label>
-            <Search size={16} />
-            <input
-              value={query}
-              autoFocus
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索问题和回答"
-            />
-          </label>
-          <div className="overflow">
-            {matches.map((th) => (
-              <div key={th.id} className={'thread-row' + (th.id === current.id ? ' current' : '')}>
-                <button onClick={() => loadThread(th)}>
-                  <MessageSquare size={15} />
-                  <span>
-                    {summary(th.turns[0].question, 32)}
-                    <small>
-                      第 {th.turns[0].lessonId} 课 · {th.turns.length} 轮对话
-                    </small>
-                  </span>
-                </button>
-                <button
-                  title="删除这段对话"
-                  onClick={() => {
-                    if (confirm('删除这段对话？'))
-                      setThreads((prev) => {
-                        const kept = prev.filter((t) => t.id !== th.id)
-                        return kept.length ? kept : [newThread()]
-                      })
-                  }}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            ))}
-            {!matches.length && <p>{query ? '没有匹配的对话' : '还没有对话'}</p>}
-          </div>
-          <small>仅保留当前标签页的近期对话。关闭标签页后会清除。</small>
-        </section>
+        <ChatHistory
+          threads={threads}
+          currentId={current.id}
+          lessons={lessons}
+          lessonId={lesson.id}
+          warning={warning}
+          onClose={() => setLayer('')}
+          onOpen={loadThread}
+          onDelete={(thread) => removeHistory(thread.id)}
+          onClear={(chapterId) => removeHistory(null, chapterId)}
+        />
       )}
       {layer === 'context' && (
         <section className="guide-sub">
           <header>
-            <b>本次提问的上下文</b>
-            <button onClick={() => setLayer('')} title="关闭预览">
+            <b>{tr('Question context', '本次提问的上下文')}</b>
+            <button onClick={() => setLayer('')} title={tr('Close preview', '关闭预览')}>
               <X size={18} />
             </button>
           </header>
@@ -848,29 +938,36 @@ export const Tutor = forwardRef(function Tutor(
                 checked={include}
                 onChange={(e) => setInclude(e.target.checked)}
               />
-              自动附上课程、SQL、结果与近期对话
+              {tr(
+                'Include the lesson, SQL, results and recent messages',
+                '自动附上课程、SQL、结果与近期对话',
+              )}
             </label>
           )}
           <p>
             {profile
-              ? '将发送至 ' + new URL(profile.baseUrl).host
-              : '课内检索只使用本地资料。下方可预览复制给 Codex 的内容。'}
+              ? tr('Sending to ', '将发送至 ') + new URL(profile.baseUrl).host
+              : tr(
+                  'Course search uses local material. Preview what you can copy into Codex below.',
+                  '课内检索只使用本地资料。下方可预览复制给 Codex 的内容。',
+                )}
           </p>
           <small>
-            输入保守估算 {guide.tokens} tokens{guide.trimmed ? ' · 已自动精简长内容' : ''}
-            {!draft.trim() ? ' · 当前为示例问题' : ''}
+            {tr('Estimated input', '输入保守估算')} {guide.tokens} tokens
+            {guide.trimmed ? tr(' · Long content shortened', ' · 已自动精简长内容') : ''}
+            {!draft.trim() ? tr(' · Sample question', ' · 当前为示例问题') : ''}
           </small>
           <div className="overflow preview-raw">
             {guide.messages.map((m, i) => (
               <details key={i} open={i === guide.messages.length - 1}>
                 <summary>
                   {m.role === 'system'
-                    ? '助教指令'
+                    ? tr('Tutor instructions', '助教指令')
                     : m.role === 'assistant'
-                      ? '历史回答'
+                      ? tr('Previous answer', '历史回答')
                       : i === guide.messages.length - 1
-                        ? '问题与引用'
-                        : '历史问题'}
+                        ? tr('Question and quotes', '问题与引用')
+                        : tr('Previous question', '历史问题')}
                   <ChevronDown size={14} />
                 </summary>
                 <pre>{m.content}</pre>

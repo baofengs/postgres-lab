@@ -1,0 +1,204 @@
+.guide-sub.chat-history {
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+}
+.chat-history > :not(.ch-list) {
+  flex-shrink: 0;
+}
+.chat-history .ch-search {
+  margin-top: 3px;
+}
+.ch-search:focus-within {
+  box-shadow: 0 0 0 1px #a79bfb;
+}
+.ch-search input {
+  flex: 1;
+  color: var(--ink);
+}
+.ch-filters,
+.ch-count,
+.ch-meta,
+.ch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ch-filters {
+  font-size: 12.5px;
+  color: #505873;
+}
+.ch-select {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+.ch-select svg {
+  pointer-events: none;
+  position: absolute;
+  right: 9px;
+  top: calc(50% - 7px);
+}
+.ch-select select,
+.ch-filters button {
+  height: 34px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 10px;
+  font: inherit;
+}
+.ch-select select {
+  width: 100%;
+  padding-right: 28px;
+  appearance: none;
+  text-overflow: ellipsis;
+  outline-color: #a79bfb;
+}
+.ch-filters [aria-pressed='true'] {
+  background: #f2efff;
+  border-color: #ddd7ff;
+  color: var(--blue);
+}
+.ch-count {
+  justify-content: space-between;
+  color: #717b92;
+  font-size: 12px;
+  padding: 4px 2px 0;
+}
+.chat-history .ch-list {
+  min-height: 90px;
+  margin: 0 -6px;
+}
+.ch-row {
+  position: relative;
+  border-bottom: 1px solid #f0f1f6;
+  border-radius: 9px;
+}
+.ch-row:hover {
+  background: #f8f9fc;
+}
+.ch-row.is-current {
+  background: #f5f4ff;
+}
+.ch-resume {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 10px;
+  line-height: 1.5;
+}
+.ch-meta {
+  color: #767f96;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ch-meta span:first-child,
+.ch-resume strong,
+.ch-preview {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ch-meta span:first-child {
+  margin-right: auto;
+}
+.is-current .ch-meta span:first-child {
+  color: var(--blue);
+}
+.ch-resume strong,
+.ch-preview {
+  margin-right: 30px;
+  font-size: 13.5px;
+  font-weight: 560;
+}
+.ch-preview {
+  font-size: 12px;
+  font-weight: 400;
+  color: #6d7690;
+}
+.ch-resume mark {
+  background: #fff0b6;
+  color: inherit;
+}
+.ch-delete {
+  position: absolute;
+  right: 4px;
+  bottom: 10px;
+  color: #8e98b1;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+}
+.ch-row .ch-delete:hover,
+.ch-count button:hover {
+  color: #c2354d;
+}
+.ch-row .ch-delete:hover {
+  background: #ffebef;
+}
+.ch-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: min(8vh, 56px) 0 0;
+  color: #929bb4;
+  font-size: 13px;
+}
+.ch-empty button {
+  color: var(--blue);
+}
+.chat-history .ch-warning,
+.ch-mask [role='alert'] {
+  color: #a15c1b;
+}
+.ch-mask {
+  position: absolute;
+  inset: 0;
+  background: #1a183e45;
+  display: grid;
+  align-content: center;
+  padding: var(--p);
+  z-index: 1;
+}
+.ch-mask [role='alertdialog'] {
+  background: white;
+  border-radius: 14px;
+  padding: 20px;
+  line-height: 1.6;
+  box-shadow: 0 14px 35px #1a183e22;
+}
+.ch-mask p {
+  margin: 9px 0 18px;
+  color: #646e83;
+  font-size: 13px;
+}
+.ch-mask [role='alertdialog'] > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.ch-mask button {
+  border-radius: 8px;
+  padding: 7px 13px;
+  font-size: 13px;
+  background: #f3f4f9;
+}
+.ch-mask button:last-child {
+  background: #cd384f;
+  color: white;
+}
+.ch-mask button:last-child:hover {
+  background: #b42d42;
+  color: white;
+}
+@media (max-width: 480px) {
+  .guide-sub.chat-history {
+    top: 54px;
+    padding-block: 12px;
+  }
+}

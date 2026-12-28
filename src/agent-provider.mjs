@@ -1,16 +1,31 @@
+import { tr } from './language.mjs'
 import { GatewayError, endpoint } from './agent-config.mjs'
 
 const MAX_BYTES = 1024 * 1024
 const testMessage = [{ role: 'user', content: 'Reply with only OK.' }]
 const contextError = () =>
-  new GatewayError('上下文过长，请减少引用或重新开始会话。', 'context_length', 413)
+  new GatewayError(
+    tr(
+      'Context limit exceeded. Remove quotes or start a new chat.',
+      '上下文过长，请减少引用或重新开始会话。',
+    ),
+    'context_length',
+    413,
+  )
 const formatError = () =>
-  new GatewayError('网关没有返回有效的文本，请检查模型和协议。', 'bad_response', 502)
+  new GatewayError(
+    tr(
+      'No usable text received. Check the model and protocol.',
+      '网关没有返回有效的文本，请检查模型和协议。',
+    ),
+    'bad_response',
+    502,
+  )
 
 function checkChat(data) {
   const { messages } = data
   if (!Array.isArray(messages) || !messages.length || !messages.some((m) => m?.role === 'user'))
-    throw new GatewayError('请输入问题。')
+    throw new GatewayError(tr('Enter a question.', '请输入问题。'))
   if (messages.length > 128) throw contextError()
   const clean = messages.map((m) => {
     if (
@@ -18,12 +33,12 @@ function checkChat(data) {
       typeof m.content !== 'string' ||
       !m.content.trim()
     )
-      throw new GatewayError('对话内容或角色格式不正确。')
+      throw new GatewayError(tr('Invalid message content or role.', '对话内容或角色格式不正确。'))
     return { role: m.role, content: m.content }
   })
   const maxTokens = data.maxTokens ?? 2048
   if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 65536)
-    throw new GatewayError('请检查回答长度设置。')
+    throw new GatewayError(tr('Check your answer length settings.', '请检查回答长度设置。'))
   return { messages: clean, maxTokens }
 }
 
@@ -37,17 +52,49 @@ function upstreamError(status, payload) {
   )
     return contextError()
   if ([401, 403].includes(status) || /authentication_error|invalid_api_key/.test(text))
-    return new GatewayError('网关拒绝访问，请检查 API Key 和模型权限。', 'auth', 401)
+    return new GatewayError(
+      tr(
+        'Access denied. Check the key and model permissions.',
+        '网关拒绝访问，请检查 API Key 和模型权限。',
+      ),
+      'auth',
+      401,
+    )
   if (status === 429 || /rate_limit_error|insufficient_quota/.test(text))
-    return new GatewayError('请求受到限流或额度不足，请稍后重试。', 'rate_limit', 429)
+    return new GatewayError(
+      tr('Rate limit or quota exceeded. Try again later.', '请求受到限流或额度不足，请稍后重试。'),
+      'rate_limit',
+      429,
+    )
   if (status === 404 || /model_not_found/.test(text))
-    return new GatewayError('未找到接口或模型，请检查地址、协议和模型 ID。', 'not_found', 404)
+    return new GatewayError(
+      tr(
+        'Endpoint or model not found. Check the URL, protocol and model ID.',
+        '未找到接口或模型，请检查地址、协议和模型 ID。',
+      ),
+      'not_found',
+      404,
+    )
   if (status >= 300 && status < 400)
-    return new GatewayError('为保护密钥，已拒绝重定向。请填写实际网关地址。', 'redirect', 502)
+    return new GatewayError(
+      tr(
+        'Redirect blocked to protect your key. Enter the final gateway URL.',
+        '为保护密钥，已拒绝重定向。请填写实际网关地址。',
+      ),
+      'redirect',
+      502,
+    )
   if (/content_filter|safety_block/.test(text))
-    return new GatewayError('网关拦截了此请求，请调整问题。', 'content_filter', 422)
+    return new GatewayError(
+      tr('This request was blocked. Rephrase your question.', '网关拦截了此请求，请调整问题。'),
+      'content_filter',
+      422,
+    )
   return new GatewayError(
-    '网关未能完成请求，请检查模型与协议。' + (status >= 400 ? ' HTTP ' + status : ''),
+    tr(
+      'Gateway request failed. Check your model and protocol.',
+      '网关未能完成请求，请检查模型与协议。',
+    ) + (status >= 400 ? ' HTTP ' + status : ''),
     'upstream',
     502,
   )
@@ -87,7 +134,14 @@ async function* chunks(res, limit) {
       if (done) break
       bytes += value.length
       if (bytes > limit)
-        throw new GatewayError('网关响应过大，已停止。请缩短回答后再试。', 'output_limit', 502)
+        throw new GatewayError(
+          tr(
+            'The response is too large. Try asking for a shorter answer.',
+            '网关响应过大，已停止。请缩短回答后再试。',
+          ),
+          'output_limit',
+          502,
+        )
       yield decode.decode(value, { stream: true })
     }
     yield decode.decode()
@@ -190,7 +244,14 @@ async function* readReply(res) {
       obj.status === 'incomplete' ||
       obj.stop_reason === 'max_tokens'
     )
-      throw new GatewayError('回答达到长度限制，可以追问“请继续”。', 'output_limit', 422)
+      throw new GatewayError(
+        tr(
+          'The reply reached its limit. Ask the model to continue.',
+          '回答达到长度限制，可以追问“请继续”。',
+        ),
+        'output_limit',
+        422,
+      )
     return
   }
   let seen = false,
@@ -229,9 +290,22 @@ async function* readReply(res) {
       break
     }
   }
-  if (limited) throw new GatewayError('回答达到长度限制，可以追问“请继续”。', 'output_limit', 422)
+  if (limited)
+    throw new GatewayError(
+      tr(
+        'The reply reached its limit. Ask the model to continue.',
+        '回答达到长度限制，可以追问“请继续”。',
+      ),
+      'output_limit',
+      422,
+    )
   if (!seen) throw formatError()
-  if (!done) throw new GatewayError('回答传输中断，请重新发送。', 'incomplete', 502)
+  if (!done)
+    throw new GatewayError(
+      tr('The stream was interrupted. Please try again.', '回答传输中断，请重新发送。'),
+      'incomplete',
+      502,
+    )
 }
 
 // Withhold only a potential key prefix. Never forward a literal credential echoed across SSE frames.
@@ -242,7 +316,7 @@ async function* cleanReply(reply, key) {
   }
   let tail = ''
   for await (const delta of reply) {
-    let text = (tail + delta).replaceAll(key, '[密钥已隐藏]')
+    let text = (tail + delta).replaceAll(key, tr('[key hidden]', '[密钥已隐藏]'))
     let n = Math.min(key.length - 1, text.length)
     while (n > 0 && !text.endsWith(key.slice(0, n))) n--
     tail = text.slice(text.length - n)
@@ -281,11 +355,20 @@ export async function contactProvider(p, op, data, signal, onDelta, browser = fa
   for await (const delta of cleanReply(readReply(upstream), p.key)) {
     signal.throwIfAborted()
     total += delta.length
-    if (total > 160000) throw new GatewayError('回答过长，已停止接收。', 'output_limit', 502)
+    if (total > 160000)
+      throw new GatewayError(
+        tr('Stopped receiving an oversized response.', '回答过长，已停止接收。'),
+        'output_limit',
+        502,
+      )
     if (!chat) continue
     await onDelta(delta)
   }
   if (!total) throw formatError()
-  if (!chat) return { ok: true, message: '连接成功，模型已返回文本。' }
+  if (!chat)
+    return {
+      ok: true,
+      message: tr('Connection successful. The model returned text.', '连接成功，模型已返回文本。'),
+    }
   return { done: true }
 }

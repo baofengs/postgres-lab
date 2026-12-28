@@ -7,8 +7,8 @@
     "start": "node src/server.mjs",
     "test": "npm run test:agent && node src/check.mjs",
     "build": "esbuild src/app.jsx --bundle --minify --legal-comments=eof --target=es2022 --define:__PAGES__=false --outdir=public",
-    "test:agent": "node --test src/agent.test.mjs src/guide.test.mjs src/browser-agent.test.mjs",
-    "test:pages": "node src/check.mjs --pages",
+    "test:agent": "node --test src/agent.test.mjs src/guide.test.mjs src/browser-agent.test.mjs src/chat-store.test.mjs src/language.test.mjs",
+    "test:pages": "node src/check.mjs --pages public/lessons.en.json public/lessons.json",
     "build:pages": "node src/build-pages.mjs"
   },
   "keywords": [],

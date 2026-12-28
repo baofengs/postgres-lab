@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -26,7 +27,13 @@ import { agentRequest, pages } from './chat.mjs'
 import './model-settings.css'
 
 const protocols = {
-  openai: { label: 'OpenAI 兼容', url: 'https://api.openai.com/v1', hint: 'Chat Completions' },
+  openai: {
+    get label() {
+      return tr('OpenAI compatible', 'OpenAI 兼容')
+    },
+    url: 'https://api.openai.com/v1',
+    hint: 'Chat Completions',
+  },
   responses: { label: 'OpenAI Responses', url: 'https://api.openai.com/v1', hint: 'Responses' },
   anthropic: { label: 'Anthropic', url: 'https://api.anthropic.com/v1', hint: 'Messages' },
 }
@@ -42,12 +49,22 @@ const blank = (p) => ({
   persist: Boolean(p?.persist),
 })
 
-const storageLabel = (p) => (p.persist ? '已保存' : '仅本次')
+const storageLabel = (p) => (p.persist ? tr('Saved', '已保存') : tr('This tab', '仅本次'))
 function storageHint(saved, persist) {
   if (persist)
-    return '网关、模型和 API Key 将在刷新后自动恢复。同源网页脚本可使用密钥，请仅在可信设备上开启。'
-  if (saved) return '保存后会移除此配置和密钥的浏览器副本，当前页面仍可使用。'
-  return '默认仅在当前页面使用。勾选后可记住网关、模型和 API Key。'
+    return tr(
+      'This browser will remember the gateway, model and API key. Scripts on this origin can use the key. Enable only on a trusted device.',
+      '网关、模型和 API Key 将在刷新后自动恢复。同源网页脚本可使用密钥，请仅在可信设备上开启。',
+    )
+  if (saved)
+    return tr(
+      'Saving will remove the stored copy. You can still use this profile until you leave this page.',
+      '保存后会移除此配置和密钥的浏览器副本，当前页面仍可使用。',
+    )
+  return tr(
+    'Use only on this page by default. Check to remember the gateway, model and API key.',
+    '默认仅在当前页面使用。勾选后可记住网关、模型和 API Key。',
+  )
 }
 
 export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toast }) {
@@ -167,7 +184,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
     if (action === 'save' && (locked || (original && !dirty))) {
       onUpdate(profiles, original.id)
       onClose()
-      toast('已切换到 ' + original.name)
+      toast(tr('Switched to ', '已切换到 ') + original.name)
       return
     }
     const body = {
@@ -180,10 +197,13 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
     if (!body.key.trim()) delete body.key
     else body.key = body.key.trim()
     if (action !== 'delete') {
-      if (!body.baseUrl) return invalid('请填写网关地址。')
+      if (!body.baseUrl) return invalid(tr('Enter a gateway URL.', '请填写网关地址。'))
       try {
         const url = new URL(body.baseUrl)
-        if (pages && url.protocol !== 'https:') return invalid('在线版只支持 HTTPS 网关。')
+        if (pages && url.protocol !== 'https:')
+          return invalid(
+            tr('The web edition requires an HTTPS gateway.', '在线版只支持 HTTPS 网关。'),
+          )
         if (
           !['https:', 'http:'].includes(url.protocol) ||
           url.username ||
@@ -195,19 +215,41 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
       } catch {
         return invalid(
           pages
-            ? '请使用完整的 HTTPS 地址，密钥请单独填写。'
-            : '请使用完整的 HTTP 或 HTTPS 地址，密钥请单独填写。',
+            ? tr(
+                'Use a full HTTPS URL. Enter the key separately.',
+                '请使用完整的 HTTPS 地址，密钥请单独填写。',
+              )
+            : tr(
+                'Use a full HTTP or HTTPS URL. Enter the key separately.',
+                '请使用完整的 HTTP 或 HTTPS 地址，密钥请单独填写。',
+              ),
         )
       }
       if (endpointChanged && !body.key && !body.clearKey)
-        return invalid('网关或协议已变化。请重新输入密钥，或点「清除」改为无密钥连接。')
-      if (action !== 'models' && !body.model) return invalid('请填写模型 ID，或从模型列表中选取。')
+        return invalid(
+          tr(
+            'The gateway or protocol changed. Enter the key again or clear the old one.',
+            '网关或协议已变化。请重新输入密钥，或点「清除」改为无密钥连接。',
+          ),
+        )
+      if (action !== 'models' && !body.model)
+        return invalid(
+          tr(
+            'Enter a model ID or choose one from the list.',
+            '请填写模型 ID，或从模型列表中选取。',
+          ),
+        )
       if (
         !Number.isInteger(body.contextSize) ||
         body.contextSize < 4096 ||
         body.contextSize > 2000000
       )
-        return invalid('上下文长度须为 4,096 至 2,000,000 之间的整数。')
+        return invalid(
+          tr(
+            'Enter a whole number between 4,096 and 2,000,000.',
+            '上下文长度须为 4,096 至 2,000,000 之间的整数。',
+          ),
+        )
     }
     setStatus(null)
     setBusy(action)
@@ -226,28 +268,44 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
         setTerm('')
         setModels(names)
         setShowList(!!names.length)
-        if (!names.length) invalid('接口没有返回可用模型。仍可手动输入模型 ID。')
+        if (!names.length)
+          invalid(
+            tr(
+              'No models returned. You can still enter a model ID manually.',
+              '接口没有返回可用模型。仍可手动输入模型 ID。',
+            ),
+          )
       } else if (action === 'test') {
-        setStatus({ type: 'ok', text: data.message || '连接成功，模型已响应。' })
+        setStatus({
+          type: 'ok',
+          text: data.message || tr('Connection successful.', '连接成功，模型已响应。'),
+        })
       } else if (action === 'delete') {
         const selected = data.profiles.find((p) => p.id === currentId) ?? data.profiles[0]
         onUpdate(data.profiles, selected?.id || '')
         openProfile(selected)
-        setStatus({ type: 'ok', text: '已删除配置。' })
+        setStatus({ type: 'ok', text: tr('Profile deleted.', '已删除配置。') })
       } else {
         onUpdate(data.profiles, data.profile.id)
         onClose()
         let mode = ''
         if (pages) {
-          if (data.profile.persist) mode = ' · 已保存在此浏览器'
-          else if (original?.persist) mode = ' · 已移除浏览器副本'
-          else mode = ' · 仅本次使用'
+          if (data.profile.persist) mode = tr(' · Saved in this browser', ' · 已保存在此浏览器')
+          else if (original?.persist) mode = tr(' · Browser copy removed', ' · 已移除浏览器副本')
+          else mode = tr(' · This tab only', ' · 仅本次使用')
         }
-        toast('已启用 ' + data.profile.name + mode)
+        toast(tr('Using ', '已启用 ') + data.profile.name + mode)
       }
     } catch (e) {
       if (!ctl.signal.aborted)
-        invalid(e.code ? e.message : '连接失败，请检查网关地址和网络后重试。')
+        invalid(
+          e.code
+            ? e.message
+            : tr(
+                'Could not connect. Check the gateway URL and network.',
+                '连接失败，请检查网关地址和网络后重试。',
+              ),
+        )
     } finally {
       request.current = null
       setBusy('')
@@ -278,10 +336,10 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
           <span className="ms-logo">
             <SlidersHorizontal size={19} />
           </span>
-          <h2 id="ms-heading">模型设置</h2>
+          <h2 id="ms-heading">{tr('Model settings', '模型设置')}</h2>
           <button
             className="ms-icon ms-close"
-            aria-label="关闭模型设置"
+            aria-label={tr('Close model settings', '关闭模型设置')}
             onClick={() => (busy ? request.current?.abort() : navigate(null))}
           >
             <X />
@@ -290,10 +348,12 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
         <div className="ms-body">
           <aside className="ms-side">
             <div className="ms-aside-head">
-              <span>我的配置 · {profiles.length}</span>
+              <span>
+                {tr('Profiles ·', '我的配置 ·')} {profiles.length}
+              </span>
               <button disabled={!!busy || !draft.id} onClick={() => navigate(undefined)}>
                 <Plus />
-                新增
+                {tr('Add', '新增')}
               </button>
             </div>
             {profiles.length > 0 && (
@@ -301,8 +361,8 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                 <Search />
                 <input
                   value={search}
-                  placeholder="搜索配置或模型"
-                  aria-label="搜索配置或模型"
+                  placeholder={tr('Search profiles or models', '搜索配置或模型')}
+                  aria-label={tr('Search profiles or models', '搜索配置或模型')}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </label>
@@ -312,8 +372,8 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                 <button className="ms-choice chosen" disabled>
                   <Server />
                   <span>
-                    <b>{draft.name || '新配置'}</b>
-                    <small>{draft.model || '待保存'}</small>
+                    <b>{draft.name || tr('New profile', '新配置')}</b>
+                    <small>{draft.model || tr('Unsaved', '待保存')}</small>
                   </span>
                 </button>
               )}
@@ -341,25 +401,29 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                       {p.model}
                     </small>
                   </span>
-                  {p.id === currentId && <i title="正在使用" aria-label="正在使用" />}
+                  {p.id === currentId && (
+                    <i title={tr('Active', '正在使用')} aria-label={tr('Active', '正在使用')} />
+                  )}
                 </button>
               ))}
-              {!!search && !filtered.length && <div className="ms-none">没有匹配的配置</div>}
+              {!!search && !filtered.length && (
+                <div className="ms-none">{tr('No matching profiles', '没有匹配的配置')}</div>
+              )}
             </div>
           </aside>
           <div className="ms-mobile">
             <select
               value={draft.id || ''}
               disabled={!!busy}
-              aria-label="切换配置"
+              aria-label={tr('Switch profile', '切换配置')}
               onChange={(e) => navigate(profiles.find((p) => p.id === e.target.value))}
             >
-              {!draft.id && <option value="">新配置</option>}
+              {!draft.id && <option value="">{tr('New profile', '新配置')}</option>}
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                   {pages && ' · ' + storageLabel(p)}
-                  {p.id === currentId ? ' · 正在使用' : ''}
+                  {p.id === currentId ? tr(' · Active', ' · 正在使用') : ''}
                 </option>
               ))}
             </select>
@@ -369,7 +433,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
               onClick={() => navigate(undefined)}
             >
               <Plus />
-              新增
+              {tr('Add', '新增')}
             </button>
           </div>
           <form
@@ -383,19 +447,19 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
             <div className="ms-fields overflow">
               <div className="ms-grid">
                 <label>
-                  <span>配置名称</span>
+                  <span>{tr('Profile name', '配置名称')}</span>
                   <input
                     autoComplete="off"
                     ref={nameInput}
                     value={draft.name}
                     disabled={!!busy || locked}
-                    placeholder="默认使用模型 ID"
+                    placeholder={tr('Defaults to the model ID', '默认使用模型 ID')}
                     maxLength={100}
                     onChange={(e) => edit({ name: e.target.value })}
                   />
                 </label>
                 <label>
-                  <span>接口协议</span>
+                  <span>{tr('Protocol', '接口协议')}</span>
                   <div className="ms-control">
                     <select
                       value={draft.protocol}
@@ -414,7 +478,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
               </div>
               <label>
                 <span>
-                  网关地址 <small>Base URL</small>
+                  {tr('Gateway', '网关地址')} <small>Base URL</small>
                 </span>
                 <input
                   type="url"
@@ -427,14 +491,19 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                 />
                 <em>
                   {pages
-                    ? '浏览器会直连网关。请使用可信且允许跨域（CORS）的 HTTPS 接口。'
-                    : '可填版本路径或完整的 ' + protocols[draft.protocol].hint + ' 接口地址。'}
+                    ? tr(
+                        'The browser connects directly. Use a trusted HTTPS gateway that supports CORS.',
+                        '浏览器会直连网关。请使用可信且允许跨域（CORS）的 HTTPS 接口。',
+                      )
+                    : tr('Enter a version path or a full ', '可填版本路径或完整的 ') +
+                      protocols[draft.protocol].hint +
+                      tr(' endpoint.', ' 接口地址。')}
                 </em>
               </label>
               <div>
                 <div className="ms-field-heading">
                   <label htmlFor="ms-key">
-                    API Key <small>可选</small>
+                    API Key <small>{tr('Optional', '可选')}</small>
                   </label>
                   {!locked && (oldKey || draft.clearKey || draft.key) && (
                     <button
@@ -445,7 +514,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                         setVisible(false)
                       }}
                     >
-                      {draft.clearKey ? '沿用原密钥' : '清除'}
+                      {draft.clearKey ? tr('Keep existing key', '沿用原密钥') : tr('Clear', '清除')}
                     </button>
                   )}
                 </div>
@@ -461,17 +530,19 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                     placeholder={
                       oldKey
                         ? endpointChanged
-                          ? '网关已更改，请重新输入'
-                          : '已设置，留空沿用原密钥'
+                          ? tr('Gateway changed. Enter key again.', '网关已更改，请重新输入')
+                          : tr('Key saved. Leave blank to reuse it.', '已设置，留空沿用原密钥')
                         : draft.clearKey
-                          ? '保存后将移除原密钥'
-                          : '网关无需认证时可留空'
+                          ? tr('The key will be removed when you save.', '保存后将移除原密钥')
+                          : tr('Leave blank if no key is required', '网关无需认证时可留空')
                     }
                     onChange={(e) => edit({ key: e.target.value, clearKey: false })}
                   />
                   <button
                     type="button"
-                    title={visible ? '隐藏新密钥' : '显示新密钥'}
+                    title={
+                      visible ? tr('Hide new key', '隐藏新密钥') : tr('Show new key', '显示新密钥')
+                    }
                     disabled={!draft.key}
                     onClick={() => setVisible(!visible)}
                   >
@@ -481,7 +552,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
               </div>
               <div>
                 <div className="ms-field-heading">
-                  <label htmlFor="ms-model">模型 ID</label>
+                  <label htmlFor="ms-model">{tr('Model ID', '模型 ID')}</label>
                   {!locked && (
                     <button
                       type="button"
@@ -490,7 +561,9 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                       onClick={loadModels}
                     >
                       {busy === 'models' ? <LoaderCircle className="spin" /> : <ListFilter />}
-                      {models.length ? '选择模型 (' + models.length + ')' : '获取模型列表'}
+                      {models.length
+                        ? tr('Choose model (', '选择模型 (') + models.length + ')'
+                        : tr('Fetch models', '获取模型列表')}
                     </button>
                   )}
                 </div>
@@ -500,7 +573,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                   autoComplete="off"
                   autoCapitalize="off"
                   spellCheck={false}
-                  placeholder="手动填写或从列表中选择"
+                  placeholder={tr('Type an ID or select a model', '手动填写或从列表中选择')}
                   value={draft.model}
                   onChange={(e) => edit({ model: e.target.value })}
                 />
@@ -510,8 +583,8 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                       <Search />
                       <input
                         value={term}
-                        aria-label="搜索模型 ID"
-                        placeholder="搜索模型 ID"
+                        aria-label={tr('Search model IDs', '搜索模型 ID')}
+                        placeholder={tr('Search model IDs', '搜索模型 ID')}
                         onChange={(e) => setTerm(e.target.value)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
@@ -523,7 +596,11 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                           }
                         }}
                       />
-                      <button type="button" title="关闭列表" onClick={() => setShowList(false)}>
+                      <button
+                        type="button"
+                        title={tr('Close list', '关闭列表')}
+                        onClick={() => setShowList(false)}
+                      >
                         <X />
                       </button>
                     </label>
@@ -542,10 +619,20 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                         </button>
                       ))}
                       {!matched.length && (
-                        <div className="ms-none">未匹配到模型，可以手动输入。</div>
+                        <div className="ms-none">
+                          {tr(
+                            'No matches. Enter a model ID manually.',
+                            '未匹配到模型，可以手动输入。',
+                          )}
+                        </div>
                       )}
                       {matched.length > 150 && (
-                        <div className="ms-none">仅显示前 150 项，请缩小搜索范围。</div>
+                        <div className="ms-none">
+                          {tr(
+                            'Showing the first 150 models. Narrow your search.',
+                            '仅显示前 150 项，请缩小搜索范围。',
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -553,7 +640,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
               </div>
               <label>
                 <span>
-                  上下文长度 <small>tokens</small>
+                  {tr('Context window', '上下文长度')} <small>tokens</small>
                 </span>
                 <input
                   type="number"
@@ -564,12 +651,22 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                   disabled={!!busy || locked}
                   onChange={(e) => edit({ contextSize: e.target.value })}
                 />
-                <em>按模型可用上限填写。过长的历史和引用将自动精简。</em>
+                <em>
+                  {tr(
+                    'Enter the model limit. Long chats and quotes are shortened automatically.',
+                    '按模型可用上限填写。过长的历史和引用将自动精简。',
+                  )}
+                </em>
               </label>
               {locked ? (
                 <div className="ms-note">
                   <LockKeyhole />
-                  <span>由开发者预设，只读。可复制配置后填写自己的密钥。</span>
+                  <span>
+                    {tr(
+                      'Read-only preset. Duplicate this profile to add your own key.',
+                      '由开发者预设，只读。可复制配置后填写自己的密钥。',
+                    )}
+                  </span>
                 </div>
               ) : (
                 <div className={pages ? 'ms-saving ms-browser' : 'ms-saving'}>
@@ -581,14 +678,22 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                       disabled={!!busy}
                       onChange={(e) => edit({ persist: e.target.checked })}
                     />
-                    {pages ? '保存在此浏览器' : '重启后保留此配置'}
+                    {pages
+                      ? tr('Save in this browser', '保存在此浏览器')
+                      : tr('Keep after restart', '重启后保留此配置')}
                   </label>
                   <em id="ms-storage-hint" aria-live="polite">
                     {pages
                       ? storageHint(original?.persist, draft.persist)
                       : draft.persist
-                        ? '配置和密钥将明文保存在仅当前用户可读的本机文件中。'
-                        : '仅保存在本次服务内存中。关闭服务后需重新配置。'}
+                        ? tr(
+                            'Stores this profile and key in a plaintext file readable by your user account.',
+                            '配置和密钥将明文保存在仅当前用户可读的本机文件中。',
+                          )
+                        : tr(
+                            'Kept in memory until you stop the local server.',
+                            '仅保存在本次服务内存中。关闭服务后需重新配置。',
+                          )}
                   </em>
                 </div>
               )}
@@ -603,10 +708,12 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
               {confirm ? (
                 <div className="ms-confirm">
                   <span>
-                    {confirm.action === 'delete' ? '删除这份模型配置？' : '放弃尚未保存的更改？'}
+                    {confirm.action === 'delete'
+                      ? tr('Delete this profile?', '删除这份模型配置？')
+                      : tr('Discard unsaved edits?', '放弃尚未保存的更改？')}
                   </span>
                   <button type="button" onClick={() => setConfirm(null)}>
-                    取消
+                    {tr('Cancel', '取消')}
                   </button>
                   <button
                     type="button"
@@ -617,7 +724,9 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                       else openProfile(confirm.profile)
                     }}
                   >
-                    {confirm.action === 'delete' ? '确认删除' : '放弃更改'}
+                    {confirm.action === 'delete'
+                      ? tr('Delete', '确认删除')
+                      : tr('Discard', '放弃更改')}
                   </button>
                 </div>
               ) : (
@@ -631,13 +740,13 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                         openProfile({
                           ...original,
                           id: undefined,
-                          name: draft.name + ' 副本',
+                          name: draft.name + tr(' copy', ' 副本'),
                           persist: false,
                         })
                       }
                     >
                       <Copy />
-                      复制配置
+                      {tr('Duplicate profile', '复制配置')}
                     </button>
                   ) : (
                     original && (
@@ -648,7 +757,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                         onClick={() => setConfirm({ action: 'delete' })}
                       >
                         <Trash2 />
-                        删除
+                        {tr('Delete', '删除')}
                       </button>
                     )
                   )}
@@ -660,21 +769,26 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                         className="secondary"
                       >
                         <LoaderCircle className="spin" />
-                        取消请求
+                        {tr('Cancel request', '取消请求')}
                       </button>
                     ) : (
                       <button
                         type="button"
                         className="secondary"
-                        title="向已填写的网关发送一条简短测试消息"
+                        title={tr(
+                          'Send a short test message to this gateway',
+                          '向已填写的网关发送一条简短测试消息',
+                        )}
                         onClick={() => run('test')}
                       >
                         <Plug />
-                        测试连接
+                        {tr('Test connection', '测试连接')}
                       </button>
                     )}
                     <button type="submit" className="primary" disabled={!!busy}>
-                      {locked || (original && !dirty) ? '使用此模型' : '保存并使用'}
+                      {locked || (original && !dirty)
+                        ? tr('Use this model', '使用此模型')
+                        : tr('Save and use', '保存并使用')}
                     </button>
                   </div>
                 </>

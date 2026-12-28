@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 import React from 'react'
 import {
   BookOpen,
@@ -50,20 +51,22 @@ export function Lesson({
       <div className="overflow lessonScroll" key={l.id + '-' + index}>
         <div className={'hero' + (l.title.length > 10 ? ' wide' : '')}>
           <img src="./cover.svg" alt="" />
-          <div className="lessonNumber">第 {num(l.id)} 课</div>
+          <div className="lessonNumber">
+            {tr('Lesson', '第')} {num(l.id)} {tr('', '课')}
+          </div>
           <h1>{l.title}</h1>
           <div className="meta">
             <Clock3 />
-            {minutes} 分钟
+            {minutes} {tr('min', '分钟')}
             <i />
             <FlaskConical />
-            {l.tasks.length} 个练习
+            {l.tasks.length} {tr(l.tasks.length === 1 ? 'exercise' : 'exercises', '个练习')}
           </div>
         </div>
         <div className="tabs lessonTabs">
           <button className={!t ? 'active' : ''} onClick={() => go(l.id, -1)}>
             <BookOpen />
-            课程讲解
+            {tr('Lesson', '课程讲解')}
           </button>
           <button
             className={t ? 'active' : ''}
@@ -80,10 +83,10 @@ export function Lesson({
             }
           >
             <CodeXml />
-            动手练习
+            {tr('Practice', '动手练习')}
           </button>
           <button
-            title={book ? '取消收藏' : '收藏本课'}
+            title={book ? tr('Remove bookmark', '取消收藏') : tr('Bookmark lesson', '收藏本课')}
             className={'star' + (book ? ' marked' : '')}
             onClick={toggleBook}
           >
@@ -95,7 +98,7 @@ export function Lesson({
             <p className="intro" data-anchor="intro">
               {inline(l.intro)}
             </p>
-            <h3>本节要点</h3>
+            <h3>{tr('Key ideas', '本节要点')}</h3>
             <ol>
               {l.points.map((p, i) => (
                 <li key={i}>
@@ -107,15 +110,15 @@ export function Lesson({
             <aside className="tip">
               <div>
                 <Lightbulb size={17} />
-                <b>小提示</b>
+                <b>{tr('Tip', '小提示')}</b>
               </div>
               <p data-anchor="tip">{inline(l.tip)}</p>
             </aside>
             <div className="readingLinks">
               <a href={repo + '/blob/main/chapters/' + l.file} target="_blank" rel="noreferrer">
-                阅读原文 <ExternalLink size={13} />
+                {tr('Read original', '阅读原文')} <ExternalLink size={13} />
               </a>
-              <button onClick={openInfo}>练习环境与数据</button>
+              <button onClick={openInfo}>{tr('Practice database', '练习环境与数据')}</button>
             </div>
           </div>
         ) : (
@@ -123,7 +126,8 @@ export function Lesson({
             <div className="taskTabs">
               {l.tasks.map((x, i) => (
                 <button key={i} className={i === index ? 'active' : ''} onClick={() => go(l.id, i)}>
-                  {tasksDone[i] ? <Check size={14} /> : null}练习 {i + 1}
+                  {tasksDone[i] ? <Check size={14} /> : null}
+                  {tr('Task', '练习')} {i + 1}
                 </button>
               ))}
             </div>
@@ -137,21 +141,27 @@ export function Lesson({
                 }}
               >
                 {own ? <FileCode2 /> : <PenLine />}
-                {own ? '切到跟练' : '自己写 SQL'}
+                {own ? tr('Guided mode', '切到跟练') : tr('Write my own SQL', '自己写 SQL')}
               </button>
               <button className="link" onClick={openInfo}>
-                查看初始数据
+                {tr('View setup', '查看初始数据')}
               </button>
             </div>
             <div className="guide">
               {own
-                ? '独立练习会单独保存草稿。需要帮助时可查看提示或载入参考 SQL。'
-                : '跟练模式已载入参考 SQL，可以直接运行，也可以修改后观察结果。'}
+                ? tr(
+                    'Your own draft is saved separately. Open a hint or load the sample solution if you need help.',
+                    '独立练习会单独保存草稿。需要帮助时可查看提示或载入参考 SQL。',
+                  )
+                : tr(
+                    'The sample solution is ready to run. Edit it to see how the result changes.',
+                    '跟练模式已载入参考 SQL，可以直接运行，也可以修改后观察结果。',
+                  )}
             </div>
             <details>
               <summary>
                 <Lightbulb />
-                解题提示
+                {tr('Hint', '解题提示')}
                 <ChevronDown />
               </summary>
               <p data-anchor="hint">{inline(t.hint)}</p>
@@ -159,19 +169,19 @@ export function Lesson({
             <details>
               <summary>
                 <CodeXml />
-                参考 SQL
+                {tr('Sample solution', '参考 SQL')}
                 <ChevronDown />
               </summary>
               <pre data-anchor="solution">{t.solution}</pre>
               <button className="textbutton" onClick={fill}>
                 <ArrowDownToLine size={15} />
-                载入编辑器
+                {tr('Load in editor', '载入编辑器')}
               </button>
             </details>
             <details open={report?.ran || undefined}>
               <summary>
                 <GraduationCap />
-                结果解读
+                {tr('Expected result', '结果解读')}
                 <ChevronDown />
               </summary>
               <p data-anchor="expected">{inline(t.expected)}</p>
@@ -179,7 +189,8 @@ export function Lesson({
             {report?.ran && (
               <div
                 className={
-                  report.comparison?.includes('差异') || report.comparison?.includes('未触发')
+                  report.comparison?.includes(tr('differ', '差异')) ||
+                  report.comparison?.includes(tr('did not occur', '未触发'))
                     ? 'feedback mismatch'
                     : 'feedback'
                 }
@@ -188,11 +199,20 @@ export function Lesson({
                   <>
                     <CheckCircle2 size={16} />
                     {report.ref
-                      ? '参考脚本已验证'
-                      : report.comparison || '执行完成，请对照上面的预期现象'}
+                      ? tr('Sample solution verified', '参考脚本已验证')
+                      : report.comparison ||
+                        tr(
+                          'Done. Compare your output with the expected result.',
+                          '执行完成，请对照上面的预期现象',
+                        )}
                   </>
                 ) : (
-                  <button onClick={ask}>这次运行出了问题，问问学习助手 →</button>
+                  <button onClick={ask}>
+                    {tr(
+                      'Something went wrong. Ask the tutor →',
+                      '这次运行出了问题，问问学习助手 →',
+                    )}
+                  </button>
                 )}
               </div>
             )}
@@ -201,7 +221,9 @@ export function Lesson({
               onClick={toggleTask}
             >
               <CircleCheck size={17} />
-              {tasksDone[index] ? '已掌握这道题' : '标记本题已掌握'}
+              {tasksDone[index]
+                ? tr('Mastered', '已掌握这道题')
+                : tr('Mark as mastered', '标记本题已掌握')}
             </button>
           </div>
         )}
@@ -213,12 +235,16 @@ export function Lesson({
           onClick={() => (t ? go(l.id, index - 1) : go(l.id - 1, -1))}
         >
           <ChevronLeft />
-          {t ? (index === 0 ? '讲解' : '上一题') : '上一课'}
+          {t
+            ? index === 0
+              ? tr('Lesson', '讲解')
+              : tr('Previous', '上一题')
+            : tr('Previous', '上一课')}
         </button>
         {!t ? (
           <>
             <button className="skip" onClick={() => go(l.id < 57 ? l.id + 1 : 1, -1)}>
-              {l.id < 57 ? '下一课' : '回到开头'}
+              {l.id < 57 ? tr('Next', '下一课') : tr('Start over', '回到开头')}
               <ChevronRight />
             </button>
             <button
@@ -233,19 +259,21 @@ export function Lesson({
                 )
               }
             >
-              {done ? '复习练习' : '开始练习'}
+              {done ? tr('Review', '复习练习') : tr('Practice', '开始练习')}
               <ArrowRight />
             </button>
           </>
         ) : index < l.tasks.length - 1 ? (
           <button className="primary" onClick={() => go(l.id, index + 1)}>
-            下一题
+            {tr('Next task', '下一题')}
             <ArrowRight />
           </button>
         ) : (
           <button className="primary" onClick={() => toggleDone(true)}>
             <CheckCheck />
-            {l.id < 57 ? '完成并进入下一课' : '完成本课'}
+            {l.id < 57
+              ? tr('Finish & continue', '完成并进入下一课')
+              : tr('Finish lesson', '完成本课')}
           </button>
         )}
       </footer>

@@ -9,12 +9,14 @@ const host = '127.0.0.1',
 const base = 'http://' + host + ':' + port
 const root = fileURLToPath(new URL('../public/', import.meta.url))
 const lessons = JSON.parse(readFileSync(root + 'lessons.json', 'utf8'))
+const english = JSON.parse(readFileSync(root + 'lessons.en.json', 'utf8'))
 const types = {
   '/': 'text/html',
   '/index.html': 'text/html',
   '/app.js': 'text/javascript',
   '/app.css': 'text/css',
   '/lessons.json': 'application/json',
+  '/lessons.en.json': 'application/json',
   '/logo.svg': 'image/svg+xml',
   '/cover.svg': 'image/svg+xml',
 }
@@ -69,7 +71,7 @@ const http = createServer(async (req, res) => {
     if (isAgent) return await agent(path, data, res, answer)
     if (path !== '/api/run') return answer(res, 404, { error: '无此接口' })
     const { id, task, sql } = data,
-      l = lessons[id - 1]
+      l = (data.language === 'en' ? english : lessons)[id - 1]
     if (
       !l ||
       !Number.isInteger(task) ||
@@ -85,7 +87,8 @@ const http = createServer(async (req, res) => {
     chain = job.catch(() => {}).finally(() => queued--)
     answer(res, 200, await job)
   } catch (e) {
-    if (!res.headersSent) answer(res, 500, { error: '没有完成操作，请重试。' + e.message.slice(0, 500) })
+    if (!res.headersSent)
+      answer(res, 500, { error: '没有完成操作，请重试。' + e.message.slice(0, 500) })
   }
 })
 let closing = false

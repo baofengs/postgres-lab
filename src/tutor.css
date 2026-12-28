@@ -897,3 +897,11 @@
     padding-bottom: 9px;
   }
 }
+.older-turns {
+  margin: 0 auto 14px;
+  padding: 7px 12px;
+  font-size: 12px;
+  color: var(--blue);
+  background: #f4f3ff;
+  border-radius: 8px;
+}

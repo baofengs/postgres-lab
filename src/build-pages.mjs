@@ -50,7 +50,18 @@ for (const l of lessons) {
       '网页版使用临时表保存和还原 public.fruits 的结构与数据。在本机版可使用真正的 pg_dump 和 pg_restore。'
 }
 const lessonFile = await store('lessons', 'json', JSON.stringify(lessons))
+const english = JSON.parse(await readFile('public/lessons.en.json', 'utf8'))
+for (const l of english) {
+  if ([46, 49].includes(l.id))
+    l.tip +=
+      ' In this browser demo, A writes and B reads the latest committed snapshot at READ COMMITTED.'
+  if (l.id === 54)
+    l.tip =
+      'This browser demo saves a copy of public.fruits in a temporary table. The local edition uses pg_dump and pg_restore.'
+}
+const englishFile = await store('lessons-en', 'json', JSON.stringify(english))
 const app = await bundle('src/app.jsx', {
+  __LESSONS_EN__: JSON.stringify(englishFile),
   __DB_WORKER__: JSON.stringify(worker),
   __LESSONS__: JSON.stringify(lessonFile),
 })
@@ -59,7 +70,7 @@ const csp =
 const html = (await readFile('public/index.html', 'utf8'))
   .replace(
     '<head>',
-    `<head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><meta name="description" content="用浏览器学习 PostgreSQL。57 课、126 道中文 SQL 实操练习，内置数据库、即时结果和 AI 学习助手。">`,
+    `<head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer"><meta name="description" content="Learn PostgreSQL in your browser with 57 lessons, 126 exercises and an AI tutor. Available in English and Chinese.">`,
   )
   .replace(
     './app.css',
@@ -71,7 +82,7 @@ const html = (await readFile('public/index.html', 'utf8'))
   )
   .replace(
     '<div id="root"></div>',
-    '<div id="root"><p style="font:16px system-ui;text-align:center;padding:20vh 0">Postgres Lab · 正在载入课程…</p></div>',
+    '<div id="root"><p style="font:16px system-ui;text-align:center;padding:20vh 0">Postgres Lab · Loading lessons…</p></div>',
   )
 await writeFile(dist + 'index.html', html)
 await writeFile(dist + '.nojekyll', '')

@@ -1,8 +1,12 @@
 # Postgres Lab
 
-[**打开在线练习室 →**](https://baofengs.github.io/postgres-lab/)
+[**Start learning · 打开在线练习室 →**](https://baofengs.github.io/postgres-lab/)
 
-跟着 57 课、126 道中文练习学习 PostgreSQL。修改 SQL，当场看结果。选中代码、报错或结果单元格即可带着原文提问。
+Learn PostgreSQL through 57 interactive lessons and 126 exercises in English or Chinese. Edit SQL, run it in the browser, and select text or results to ask the tutor. The header language switch keeps your place, drafts, progress and chat history.
+
+Open **AI Tutor → Chat history** to resume a conversation, search answers or filter by lesson. Deleting a chat removes all its turns. **Clear lesson** removes only the questions and answers from the selected lesson, including in chats that cover multiple lessons. The history lives in this browser. To use the same AI model after reopening, choose **Save in this browser** in model settings on a trusted device.
+
+首次访问默认英文，点右上角 **中文** 切换。浏览器会记住语言。中英文共用课程编号、学习进度、收藏、草稿和对话历史。57 课、126 道练习都可以修改 SQL，当场看结果。选中代码、报错或结果单元格即可带着原文提问。
 
 ## 网页版
 
@@ -61,7 +65,7 @@ npm start
 
 - 大屏右侧是可拖动宽度的对话栏，窄屏点顶栏「AI 学习助手」展开。目录可以随时从左上角打开。默认使用「课内检索」，只查找 57 课中的讲解和运行数据，不需要密钥。
 - 点「配置模型」新增一个或多个配置。填写网关 Base URL、可选的 API Key，手填模型 ID 或获取列表后搜索。测试连接只会向指定网关发送一句测试请求。点「保存并使用」，以后可从输入框左下角切换。
-- 鼠标选中课文、查询结果、报错、SQL 或回答，点「添加到聊天」。也可以点「解释」填好问题。一次最多加入 8 段。点击发送或按 Enter，Shift Enter 换行。回答时支持停止、重试，近期对话保存在当前标签页的会话存储里，点时钟图标可按问题和回答搜索。
+- 鼠标选中课文、查询结果、报错、SQL 或回答，点「添加到聊天」。也可以点「解释」填好问题。一次最多加入 8 段。点击发送或按 Enter，Shift Enter 换行。回答时支持停止、重试。
 - 回答中的来源可悬停预览，点击固定，支持定位原文和继续追问。历史结果已被更新时请看保留的引用快照。点回答中 SQL 的「放入编辑器」会追加并选中，检查后自行决定是否运行。模型不会自行执行 SQL。
 - 点输入框上方眼睛查看发送预览。模型模式下可以关闭自动上下文，只发本轮问题和明确引用的内容。开启时会带课程摘录、编辑器内容、运行结果或错误摘要，以及选定模型的近期对话。单条粘贴达到 1000 字时自动转为引用，超过 12000 字先截取首尾。实际调用还会按窗口裁剪、去重，最多保留近期 4 轮。模型报告上下文超限时会再精简并自动重试一次。界面上的 token 是保守估算。
 - **仅本机版**的配置默认只在本机服务进程内有效。勾选「重启后保留此配置」会把凭据以**明文**存进当前用户的 `~/Library/Application Support/Postgres Lab/profiles.json`，目录权限 700，文件权限 600。API 不返回已保存的密钥。请只选择可信网关，在非本机环境使用 HTTPS。请勿在练习内容或提问中粘贴密钥、业务数据或敏感日志。
@@ -80,6 +84,13 @@ Base URL 支持带版本前缀的路径或对应完整接口地址。只填域�
 
 运行 `npm run test:agent` 可用本机模拟网关验证三种接口、凭据处理和上下文裁剪。完整的 `npm test` 还会逐个执行课程示例和参考答案。
 
+### 查看和管理对话
+
+- 已发送的问题、回答和引用快照自动保存到当前浏览器的 IndexedDB。再次打开可接着上次的对话提问。打开新版时，同一标签页内仍可读取的旧版临时对话会自动迁移。已随旧标签页关闭而丢失的记录无法找回。
+- 点助手顶端的时钟图标，在「历史对话」中搜索问题和回答，或按章节筛选。点击结果会打开整段对话并切到匹配的课程或练习。关闭时仍在生成的回答会标记为中断，可以点击重试。
+- 垃圾桶删除整段对话。「清空本课」只移除该课的各轮问答，跨课对话中其他章节的内容保留。「清空全部」删除本浏览器内的全部对话。操作前都有确认，不会删除模型配置、草稿和进度。
+- 历史保存在当前浏览器中，不跨设备同步。清理网站数据会清除记录。历史中可能包含 SQL、查询结果等原文，请勿输入敏感内容。保存聊天不等于保存模型密钥，若希望重开后直接用同一模型追问，还需在可信设备上单独勾选「保存在此浏览器」。开启自动上下文时仅带上同一模型的近期问答。
+
 ## 本机版运行方式和边界
 
 - 57 课共 126 道练习，内容、编辑器、图标和数据库引擎均在本地。默认网页仅监听 127.0.0.1。PostgreSQL 17 仅使用独立目录里的 Unix socket，采用普通练习角色。无需连接业务数据库。请只在个人电脑上运行，不要公开转发端口。
@@ -91,7 +102,7 @@ Base URL 支持带版本前缀的路径或对应完整接口地址。只填域�
 
 ## 维护
 
-课程结构与答案在 `public/lessons.json`。修改应用后重新执行对应版本的构建命令。运行 `npm run test:agent` 检查模型与上下文处理。运行 `npm test` 还会验证本机 PostgreSQL 版本的所有课程脚本。组件的许可见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
+英文课程与答案在 `public/lessons.en.json`，中文在 `public/lessons.json`。修改应用后重新执行对应版本的构建命令。运行 `npm run test:agent` 检查模型与上下文处理。运行 `npm test` 还会验证本机 PostgreSQL 版本的所有课程脚本。组件的许可见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
 
 ## 教程来源
 

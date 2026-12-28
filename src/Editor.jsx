@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 import React, { useEffect, useRef, useState } from 'react'
 import { EditorState } from '@codemirror/state'
 import {
@@ -58,7 +59,11 @@ const theme = EditorView.theme(
       color: '#67738f',
       padding: '0 8px 0 11px',
     },
-    '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 5px', minWidth: '25px', fontSize: '12px' },
+    '.cm-lineNumbers .cm-gutterElement': {
+      padding: '0 8px 0 5px',
+      minWidth: '25px',
+      fontSize: '12px',
+    },
     '.cm-line': { padding: '0 15px 0 6px' },
     '.cm-activeLine,.cm-activeLineGutter': { background: 'transparent' },
     '&.cm-focused .cm-activeLine': { background: '#ffffff08' },
@@ -114,7 +119,7 @@ export function Editor({
           highlightActiveLineGutter(),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
-            'aria-label': 'SQL 编辑器',
+            'aria-label': tr('SQL editor', 'SQL 编辑器'),
             spellcheck: 'false',
             autocorrect: 'off',
             autocapitalize: 'none',
@@ -158,7 +163,12 @@ export function Editor({
   }
   function beautify() {
     if (/^\s*\\/m.test(value) || value.includes('$$') || /^\s*--\s*@/m.test(value))
-      return toast('含特殊命令或函数体，保留原格式')
+      return toast(
+        tr(
+          'Original formatting kept for special commands and function bodies.',
+          '含特殊命令或函数体，保留原格式',
+        ),
+      )
     try {
       onChange(
         format(value, {
@@ -168,9 +178,9 @@ export function Editor({
           linesBetweenQueries: 1,
         }),
       )
-      toast('SQL 已格式化')
+      toast(tr('SQL formatted', 'SQL 已格式化'))
     } catch {
-      toast('请检查语法后再格式化')
+      toast(tr('Check the syntax before formatting', '请检查语法后再格式化'))
     }
   }
   return (
@@ -178,34 +188,50 @@ export function Editor({
       <div className="editorHead">
         <b>
           <TerminalSquare size={18} />
-          SQL 编辑器
+          {tr('SQL editor', 'SQL 编辑器')}
         </b>
         <div className="tools">
-          <button onClick={beautify} title="格式化 SQL">
-            <CodeXml /> <span>格式化</span>
+          <button onClick={beautify} title={tr('Format SQL', '格式化 SQL')}>
+            <CodeXml /> <span>{tr('Format', '格式化')}</span>
           </button>
           <i />
-          <button onClick={() => copy(value)} title="复制 SQL">
+          <button onClick={() => copy(value)} title={tr('Copy SQL', '复制 SQL')}>
             <Copy />
           </button>
-          <button onClick={reset} title="重置当前代码">
+          <button onClick={reset} title={tr('Reset SQL', '重置当前代码')}>
             <RotateCcw />
           </button>
-          <button onClick={expand} title={expanded ? '退出专注模式' : '专注模式'}>
+          <button
+            onClick={expand}
+            title={expanded ? tr('Exit focus mode', '退出专注模式') : tr('Focus mode', '专注模式')}
+          >
             {expanded ? <Minimize2 /> : <Maximize2 />}
           </button>
         </div>
       </div>
       <div className="editArea" ref={parent} />
       <div className="editorFoot">
-        <button onClick={openInfo} className="dbHint" title="查看练习环境和初始化数据">
+        <button
+          onClick={openInfo}
+          className="dbHint"
+          title={tr('View database and setup', '查看练习环境和初始化数据')}
+        >
           <Database size={14} />
-          <span>{mode ? '已准备练习数据' : '独立练习库'}</span>
-          <i>·</i>每次运行重置
+          <span>{mode ? tr('Data ready', '已准备练习数据') : tr('Sandbox', '独立练习库')}</span>
+          <i>·</i>
+          {tr('Resets each run', '每次运行重置')}
         </button>
         <button className="run" disabled={busy} onClick={execute}>
-          {busy ? <LoaderCircle className="spin" size={17} /> : <Play size={15} fill="currentColor" />}
-          {busy ? '运行中' : selection ? '运行选中' : '运行 SQL'}
+          {busy ? (
+            <LoaderCircle className="spin" size={17} />
+          ) : (
+            <Play size={15} fill="currentColor" />
+          )}
+          {busy
+            ? tr('Running', '运行中')
+            : selection
+              ? tr('Run selection', '运行选中')
+              : tr('Run SQL', '运行 SQL')}
           <kbd>⌘ ↵</kbd>
         </button>
       </div>

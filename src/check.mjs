@@ -1,3 +1,4 @@
+import { setLanguage } from './language.mjs'
 import { verify } from './assertions.mjs'
 import { readFileSync } from 'node:fs'
 const pages = process.argv[2] === '--pages'
@@ -14,6 +15,7 @@ let verified = 0,
 try {
   console.log('PostgreSQL', pages ? 'PGlite' : await boot())
   for (const l of lessons) {
+    setLanguage(l.title === l.en ? 'en' : 'zh')
     for (let i = -1; i < l.tasks.length; i++) {
       const t = l.tasks[i],
         r = await sandbox(l, i, i === -1 ? l.example : t.solution)

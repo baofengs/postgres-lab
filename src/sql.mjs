@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 // Split on statement boundaries, preserving PL/pgSQL bodies, quoted identifiers and comments.
 export function splitSQL(src) {
   let out = [],
@@ -76,9 +77,13 @@ export function splitSQL(src) {
       }
     }
   }
-  if (block || quote) throw new Error('引号、美元引用或注释没有闭合。')
+  if (block || quote)
+    throw new Error(
+      tr('Unclosed quote, dollar-quoted string or comment.', '引号、美元引用或注释没有闭合。'),
+    )
   emit(src.length)
-  if (out.length > 150) throw new Error('一次最多运行 150 条语句。')
+  if (out.length > 150)
+    throw new Error(tr('Run up to 150 statements at once.', '一次最多运行 150 条语句。'))
   return out
 }
 export const typeNames = {

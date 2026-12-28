@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 import { PGlite } from '@electric-sql/pglite'
 import { splitSQL, typeNames } from './sql.mjs'
 import { createCommands } from './browser-commands.mjs'
@@ -31,8 +32,9 @@ const schemaSQL = `SELECT table_schema AS schema, table_name AS name,
 
 export async function sandbox(lesson, task, sql) {
   if (!lesson || !Number.isInteger(task) || task < -1 || task >= lesson.tasks.length)
-    throw Error('课号或练习编号有误。')
-  if (typeof sql !== 'string' || sql.length > 50000) throw Error('一次最多运行 50000 个字符。')
+    throw Error(tr('Invalid lesson or task.', '课号或练习编号有误。'))
+  if (typeof sql !== 'string' || sql.length > 50000)
+    throw Error(tr('Scripts can contain up to 50,000 characters.', '一次最多运行 50000 个字符。'))
   const started = performance.now()
   const results = [],
     notices = [],
@@ -42,7 +44,7 @@ export async function sandbox(lesson, task, sql) {
   const command = createCommands(db, files)
   let issue,
     active = '',
-    phase = '准备数据',
+    phase = tr('Preparing data', '准备数据'),
     expanded,
     redirect,
     session = 'A'
@@ -57,7 +59,8 @@ export async function sandbox(lesson, task, sql) {
   }
   async function execute(text, conn = db) {
     const [result, more] = await conn.exec(text, { rowMode: 'array', parsers, onNotice })
-    if (!result || more) throw Error('请用分号分隔 SQL 语句。')
+    if (!result || more)
+      throw Error(tr('Separate SQL statements with semicolons.', '请用分号分隔 SQL 语句。'))
     const fields = result.fields.map(({ name, dataTypeID }) => ({
       name,
       type: typeNames[dataTypeID] || 'other',
@@ -82,11 +85,22 @@ export async function sandbox(lesson, task, sql) {
   async function statement(s) {
     if (dual && session === 'B') {
       if (/^BEGIN(?:\s+ISOLATION LEVEL READ COMMITTED)?\s*;?$/i.test(s))
-        return summary('BEGIN', '会话 B · 只读演示（READ COMMITTED）')
+        return summary(
+          'BEGIN',
+          tr('Session B · Read-only demo (READ COMMITTED)', '会话 B · 只读演示（READ COMMITTED）'),
+        )
       if (/^(COMMIT|ROLLBACK)\s*;?$/i.test(s))
-        return summary(s.replace(';', '').toUpperCase(), '会话 B · 结束只读演示')
+        return summary(
+          s.replace(';', '').toUpperCase(),
+          tr('Session B · End of read-only demo', '会话 B · 结束只读演示'),
+        )
       if (!/^SELECT\s/i.test(s))
-        throw Error('网页版的会话 B 仅演示 READ COMMITTED 下的 SELECT。完整双会话请使用本机版。')
+        throw Error(
+          tr(
+            'Session B supports SELECT at READ COMMITTED. Use the local edition for two full connections.',
+            '网页版的会话 B 仅演示 READ COMMITTED 下的 SELECT。完整双会话请使用本机版。',
+          ),
+        )
       if (snapshot) {
         if (!reader) reader = await PGlite.create({ ...engineFiles, loadDataDir: snapshot })
         return execute(s, reader)
@@ -105,10 +119,16 @@ export async function sandbox(lesson, task, sql) {
   }
   async function run(script, visible) {
     const statements = splitSQL(script)
-    if (visible && !statements.length) throw Error('编辑器里还没有可执行的语句。')
+    if (visible && !statements.length)
+      throw Error(tr('Enter SQL to run.', '编辑器里还没有可执行的语句。'))
     dual = statements.some((s) => /^--\s*@[ab]$/i.test(s))
     if (dual && visible)
-      notices.push('浏览器双会话演示 · B 读取最近提交的快照，仅支持 READ COMMITTED 查询。')
+      notices.push(
+        tr(
+          'Session B reads the last committed snapshot at READ COMMITTED in this browser demo.',
+          '浏览器双会话演示 · B 读取最近提交的快照，仅支持 READ COMMITTED 查询。',
+        ),
+      )
     for (const s of statements) {
       active = s
       const start = performance.now()
@@ -123,27 +143,47 @@ export async function sandbox(lesson, task, sql) {
         const change = (v) => (s.endsWith('on') ? true : s.endsWith('off') ? false : !v)
         const x = s.startsWith('\\x')
         const mode = x ? (expanded = change(expanded)) : (timing = change(timing))
-        r = summary('psql', (x ? '展开显示' : '计时') + (mode ? '已开启' : '已关闭'))
+        r = summary(
+          'psql',
+          (x ? tr('Expanded display', '展开显示') : tr('Timing', '计时')) +
+            (mode ? tr(' on', '已开启') : tr(' off', '已关闭')),
+        )
       } else if (/^\\o(?: out\.txt)?$/.test(s)) {
         redirect = s.includes('out.txt')
         if (redirect) files['out.txt'] = ''
-        r = summary('psql', redirect ? '正在写入 out.txt' : files['out.txt'] || '输出已恢复')
+        r = summary(
+          'psql',
+          redirect
+            ? tr('Writing to out.txt', '正在写入 out.txt')
+            : files['out.txt'] || tr('Output restored', '输出已恢复'),
+        )
       } else if (s === '\\q') {
-        r = summary('psql', '已退出本次会话。')
+        r = summary('psql', tr('Session ended.', '已退出本次会话。'))
       } else if (
         s.startsWith('\\') ||
         /^--\s*@/.test(s) ||
         (/^COPY\s/i.test(s) && /\bTO\s+STDOUT\b/i.test(s))
       ) {
-        if (s.startsWith('--') && lesson.id !== 54) throw Error('请在第 54 课使用备份指令。')
+        if (s.startsWith('--') && lesson.id !== 54)
+          throw Error(
+            tr('Backup directives are available in lesson 54.', '请在第 54 课使用备份指令。'),
+          )
         r = await command(s, execute)
       } else if (/\bFROM\s+STDIN\b/i.test(s)) {
-        throw Error('从标准输入读取需要使用本课的 \\copy 导入示例。')
+        throw Error(
+          tr(
+            'Use the \\copy example to read from standard input.',
+            '从标准输入读取需要使用本课的 \\copy 导入示例。',
+          ),
+        )
       } else if (
         lesson.id === 55 &&
         /^CREATE ROLE (app_read|fruit_reader)(?: NOLOGIN)?\s*;?$/i.test(s)
       ) {
-        r = summary('CREATE ROLE', '已预建此 NOLOGIN 演示角色。')
+        r = summary(
+          'CREATE ROLE',
+          tr('This NOLOGIN demo role already exists.', '已预建此 NOLOGIN 演示角色。'),
+        )
       } else {
         try {
           r = await statement(s)
@@ -154,7 +194,7 @@ export async function sandbox(lesson, task, sql) {
         if (redirect && r.fields.length) {
           files['out.txt'] +=
             [r.fields.map((f) => f.name), ...r.rows].map((row) => row.join(' | ')).join('\n') + '\n'
-          r = summary('psql', '结果已写入 out.txt')
+          r = summary('psql', tr('Results written to out.txt', '结果已写入 out.txt'))
         }
         if (expanded && r.fields.length)
           r.text = r.rows
@@ -172,7 +212,8 @@ export async function sandbox(lesson, task, sql) {
         r.ms = +(performance.now() - start).toFixed(2)
         if (dual) r.session = session
         size += JSON.stringify(r).length
-        if (size > 2e6) throw Error('结果太大，请使用 LIMIT 缩小范围。')
+        if (size > 2e6)
+          throw Error(tr('Results too large. Add a LIMIT.', '结果太大，请使用 LIMIT 缩小范围。'))
         results.push(r)
       }
       if (s === '\\q') break
@@ -191,9 +232,9 @@ export async function sandbox(lesson, task, sql) {
     expanded = redirect = false
     session = 'A'
     stop = true
-    phase = '执行 SQL'
+    phase = tr('Running SQL', '执行 SQL')
     await run(sql, true)
-    if (!results.length) throw Error('请输入一条查询。')
+    if (!results.length) throw Error(tr('Enter a query.', '请输入一条查询。'))
   } catch (e) {
     issue = {
       message: String(e.message || e).slice(0, 1800),

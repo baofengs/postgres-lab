@@ -2001,3 +2001,99 @@ details pre,
     padding-bottom: 14px;
   }
 }
+.locale-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #e5e6f1;
+  color: #514778;
+  background: #fbfbfe;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 7px 9px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+}
+.locale-toggle:hover {
+  border-color: #b9acef;
+  color: var(--blue);
+}
+html:lang(en) .articleText,
+html:lang(en) .guide-feed {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+html:lang(en) .lessonFoot button {
+  white-space: nowrap;
+}
+html:lang(en) .lessonFoot .primary {
+  padding-inline: 12px;
+}
+html:lang(en) .hero h1 {
+  overflow-wrap: anywhere;
+}
+html:lang(en) .groupTitle {
+  letter-spacing: normal;
+}
+@media (max-width: 1350px) {
+  .crumbs .level,
+  .crumbs .level + svg {
+    display: none;
+  }
+}
+@media (max-width: 1080px) {
+  .headerActions i,
+  .headerActions a {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .headerActions .online {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .headerActions {
+    gap: 8px;
+  }
+  .locale-toggle {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 485px) {
+  .locale-toggle svg,
+  .header .tog span {
+    display: none;
+  }
+  .header .brand {
+    padding-right: 0;
+  }
+  .header .crumbs {
+    margin-right: 4px;
+  }
+}
+@media (max-width: 405px) {
+  .header {
+    padding-inline: 9px;
+  }
+  .header .assistant {
+    padding-inline: 8px;
+  }
+  .header .brand {
+    font-size: 16px;
+  }
+  .header .brand img {
+    width: 25px;
+    height: 25px;
+  }
+}
+@media (max-width: 375px) {
+  .header .brand img,
+  .header .assistant svg {
+    display: none;
+  }
+  html:lang(en) .lessonFoot .primary svg {
+    display: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 import { browserAgent } from './browser-agent.mjs'
 
 export const pages = typeof __PAGES__ !== 'undefined' && __PAGES__
@@ -12,7 +13,13 @@ export async function agentRequest(endpoint, data, signal) {
   })
   if (!res.ok) {
     const payload = await res.json().catch(() => ({}))
-    throw Object.assign(Error(payload.error || '请检查本地服务和模型设置'), { code: payload.code })
+    throw Object.assign(
+      Error(
+        payload.error ||
+          tr('Check your local service and model settings', '请检查本地服务和模型设置'),
+      ),
+      { code: payload.code },
+    )
   }
   if (endpoint === 'chat') return res
   return res.json()
@@ -54,7 +61,7 @@ export async function streamReply(id, guide, signal, onText) {
         if (item.delta) append(item.delta)
       }
     }
-    throw Error('回复意外中断，请重试。')
+    throw Error(tr('The response was interrupted. Try again.', '回复意外中断，请重试。'))
   } finally {
     await reader.cancel().catch(() => {})
   }
@@ -62,29 +69,6 @@ export async function streamReply(id, guide, signal, onText) {
 export const snippet = (s, size = 12000) =>
   s.length <= size
     ? s
-    : s.slice(0, Math.floor(size * 0.72)) + '\n…已截取首尾…\n' + s.slice(-Math.floor(size * 0.28))
-export function readChat() {
-  try {
-    const list = JSON.parse(sessionStorage.getItem('pglab:threads:v1'))
-    return Array.isArray(list) && list.length ? list : []
-  } catch {
-    return []
-  }
-}
-export function cacheChat(threads) {
-  const kept = []
-  let size = 0
-  for (const thread of threads.slice(0, 18)) {
-    const turns = []
-    for (const t of thread.turns.slice(-35).reverse()) {
-      const n = JSON.stringify(t).length
-      if (size + n > 700000) break
-      size += n
-      turns.unshift(t)
-    }
-    if (!thread.turns.length || turns.length) kept.push({ id: thread.id, turns })
-  }
-  try {
-    sessionStorage.setItem('pglab:threads:v1', JSON.stringify(kept))
-  } catch {}
-}
+    : s.slice(0, Math.floor(size * 0.72)) +
+      tr('\n…excerpt…\n', '\n…已截取首尾…\n') +
+      s.slice(-Math.floor(size * 0.28))

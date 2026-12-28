@@ -1,3 +1,4 @@
+import { tr } from './language.mjs'
 import { GatewayError, prepare } from './agent-config.mjs'
 
 // Separate installations on the same host. The browser's security boundary is
@@ -52,7 +53,10 @@ export async function saveBrowserProfile(profile) {
     await transact('readwrite', (store) => store.put({ id, key, iv, data }))
   } catch {
     throw new GatewayError(
-      '浏览器未能保存配置。请允许网站存储，或取消勾选后仅在本次使用。',
+      tr(
+        'Could not save this profile. Enable site storage or uncheck the box for temporary use.',
+        '浏览器未能保存配置。请允许网站存储，或取消勾选后仅在本次使用。',
+      ),
       'storage',
     )
   }
@@ -62,7 +66,13 @@ export async function removeBrowserProfile(id) {
   try {
     await transact('readwrite', (store) => store.delete(id))
   } catch {
-    throw new GatewayError('未能移除浏览器中的配置。请检查网站存储权限后重试。', 'storage')
+    throw new GatewayError(
+      tr(
+        'Could not remove the saved copy. Check site storage permissions.',
+        '未能移除浏览器中的配置。请检查网站存储权限后重试。',
+      ),
+      'storage',
+    )
   }
 }
 
@@ -81,10 +91,22 @@ export async function readBrowserProfiles() {
   try {
     records = await transact('readonly', (store) => store.getAll(undefined, 64))
   } catch {
-    throw new GatewayError('无法读取浏览器配置。请检查网站存储权限，仍可使用临时配置。', 'storage')
+    throw new GatewayError(
+      tr(
+        'Cannot read browser profiles. Check site permissions or use temporary profiles.',
+        '无法读取浏览器配置。请检查网站存储权限，仍可使用临时配置。',
+      ),
+      'storage',
+    )
   }
   const loaded = await Promise.allSettled(records.map(decode))
   const profiles = loaded.filter((r) => r.status === 'fulfilled').map((r) => r.value)
-  const warning = profiles.length < records.length ? '部分浏览器配置无法恢复，请重新添加。' : ''
+  const warning =
+    profiles.length < records.length
+      ? tr(
+          'Some saved profiles could not be restored. Add them again.',
+          '部分浏览器配置无法恢复，请重新添加。',
+        )
+      : ''
   return { profiles, warning }
 }
