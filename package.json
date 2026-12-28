@@ -1,0 +1,40 @@
+{
+  "name": "postgres-lab",
+  "version": "1.0.0",
+  "description": "PostgreSQL 交互练习室",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "npm run test:agent && node src/check.mjs",
+    "build": "esbuild src/app.jsx --bundle --minify --legal-comments=eof --target=es2022 --define:__PAGES__=false --outdir=public",
+    "test:agent": "node --test src/agent.test.mjs src/guide.test.mjs src/browser-agent.test.mjs",
+    "test:pages": "node src/check.mjs --pages",
+    "build:pages": "node src/build-pages.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pg": "^8.23.1",
+    "pg-copy-streams": "^7.0.0"
+  },
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@electric-sql/pglite": "^0.6.4",
+    "@lezer/highlight": "^1.2.5",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "sql-formatter": "^15.10.1"
+  }
+}

@@ -1,0 +1,1917 @@
+[
+  {
+    "id": 1,
+    "title": "第一次查询",
+    "intro": "先让 PostgreSQL 算一道加法，再让它介绍自己。即使没有建表，`SELECT` 也能直接算出结果。运行这四条语句，看看每一条返回了几行、几列。",
+    "points": [
+      "`SELECT 1` 直接返回一行一列。查询常量、算式或函数时可以省略 `FROM`。",
+      "用逗号隔开两个表达式，就能在同一行得到两列。`AS` 后的名字会出现在表头。",
+      "`version()` 会列出服务器的版本和编译信息。`SHOW server_version` 只显示版本号。"
+    ],
+    "tip": "终端里的 `psql --version` 显示客户端版本。要确认实际连接的服务器版本，请在连接中执行 `SHOW server_version`。",
+    "setup": "",
+    "example": "-- 返回一个整数\nSELECT 1;\n\n-- 计算加法，给两列取名\nSELECT 2 + 3 AS sum,\n       'hello, postgres' AS greeting;\n\n-- 查看服务器的完整版本信息\nSELECT version();\n\n-- 只看版本号\nSHOW server_version;",
+    "tasks": [
+      {
+        "title": "验证查询结果",
+        "prompt": "运行本课脚本，依次确认常量、加法和问候语，再对照两种查询服务器版本的写法。",
+        "hint": "在原仓库目录下，终端命令 `psql -f source/first-query.sql postgres` 会执行同一组 SQL。网页里可以直接运行这四句。",
+        "solution": "SELECT 1;\nSELECT 2 + 3 AS sum, 'hello, postgres' AS greeting;\nSELECT version();\nSHOW server_version;",
+        "expected": "第一条返回 1，第二条返回 5 和 `hello, postgres`。后两条展示同一台服务器的版本，详细程度不同。"
+      },
+      {
+        "title": "查询当前时间",
+        "prompt": "调用 `now()`，看看数据库返回的当前时间和时区偏移，然后用 `\\q` 结束会话。",
+        "hint": "在终端里可用 `psql postgres` 进入交互模式。这里直接输入 SQL 并以分号结束，最后单独一行写 `\\q`。",
+        "solution": "SELECT now();\n\\q",
+        "expected": "得到一行带时区的时间戳。`now()` 取本次事务的开始时间，显示时采用当前会话的时区。"
+      }
+    ],
+    "file": "01-first-query.md",
+    "en": "First Query",
+    "group": "快速入门"
+  },
+  {
+    "id": 2,
+    "title": "认识 psql",
+    "intro": "`psql` 是 PostgreSQL 的命令行客户端。想知道自己连到了哪里、能看到哪些表，可以查系统目录，也可以在 psql 里输入以反斜杠开头的元命令。",
+    "points": [
+      "在终端输入 `psql postgres` 可进入交互模式。用 `psql -f 脚本名 postgres` 可以批量运行脚本。",
+      "`current_user`、`current_database()`、`current_schema()` 依次说明当前角色、数据库和默认模式。",
+      "元命令由客户端解释，以换行结束。在 psql 中用 `\\?` 查元命令，用 `\\h SELECT` 看 SQL 帮助。"
+    ],
+    "tip": "找不到表时先检查当前库和模式。`SHOW search_path` 可以看到省略模式名时，PostgreSQL 会按什么顺序查找对象。",
+    "setup": "",
+    "example": "-- 从系统目录读取非模板数据库\nSELECT datname\nFROM pg_database\nWHERE datistemplate = false\nORDER BY datname\nLIMIT 5;\n\n-- 确认当前角色、数据库和模式\nSELECT current_user, current_database(), current_schema();\n\n-- 检查会话时区和服务器编码\nSHOW timezone;\nSHOW server_encoding;",
+    "tasks": [
+      {
+        "title": "查看数据库和表",
+        "prompt": "进入 psql 后，列出数据库和当前可见的表，再查看系统表 `pg_database` 的列定义。",
+        "hint": "本地可用 `psql postgres` 打开会话。依次输入 `\\l`、`\\dt` 和 `\\d 表名`，每条各占一行。",
+        "solution": "\\l\n\\dt\n\\d pg_database",
+        "expected": "数据库清单里可以看到模板库。空库中 `\\dt` 可能看不到用户表，`\\d pg_database` 仍能列出 `datname` 等字段。"
+      },
+      {
+        "title": "对比不同模式",
+        "prompt": "比较默认列表与 `pg_catalog` 模式下的表。完成后，用 `\\q` 退出。",
+        "hint": "在 `\\dt` 后指定 `模式名.*` 即可列出该模式中的表，星号表示匹配所有名字。",
+        "solution": "\\dt\n\\dt pg_catalog.*\n\\q",
+        "expected": "第二次会列出大量系统表，包括记录数据库信息的 `pg_database`。两次列表的区别来自查询范围。"
+      }
+    ],
+    "file": "02-psql-basics.md",
+    "en": "psql Basics",
+    "group": "快速入门"
+  },
+  {
+    "id": 3,
+    "title": "SELECT 基础",
+    "intro": "`SELECT` 后面的表达式决定了结果中有哪些列。它们可以直接给出一个计算结果，也能从一张表中逐行取值。这次用系统目录 `pg_class` 来练习选列。",
+    "points": [
+      "用 `AS` 给计算结果取一个易懂的名字。字符串用单引号，双引号可用来引用列名。",
+      "在 `SELECT` 中用逗号添加列，在 `FROM` 后指定来源，最后用 `LIMIT` 限制行数。",
+      "`pg_class` 记录表、索引、视图等对象。`relname` 是名称，`relkind` 是类型代码。"
+    ],
+    "tip": "两个整数相除会向零截断。试着对比 `10 / 4` 和 `10 / 4.0`，需要小数结果时可以先把其中一边转成 `numeric`。",
+    "setup": "",
+    "example": "-- 直接计算常量和表达式\nSELECT 1 AS one;\nSELECT 2 + 3 AS sum, 10 / 4 AS quotient, 10 / 4.0 AS real_quotient;\nSELECT 'hello' AS greeting, length('hello') AS chars;\n\n-- 一行中可以有多列\nSELECT 1 AS a, 2 AS b, 'x' AS c;\n\n-- 从系统目录查询一个对象\nSELECT relname, relkind\nFROM pg_class\nWHERE relname = 'pg_database'\nLIMIT 1;",
+    "tasks": [
+      {
+        "title": "给乘积命名",
+        "prompt": "计算 10 乘以 2，用 `twenty` 作为结果的列名。",
+        "hint": "在乘法表达式后面写 `AS` 和希望显示的列名。",
+        "solution": "SELECT 10 * 2 AS twenty;",
+        "expected": "结果只有一行，列名为 `twenty`，值为 20。"
+      },
+      {
+        "title": "查找普通表",
+        "prompt": "从 `pg_class` 找出五个普通表的名字，随后再加一列 `relkind`，核对对象类型。",
+        "hint": "用 `WHERE relkind = 'r'` 筛选普通表。第二次查询时在 `relname` 后加一个逗号和新列名。",
+        "solution": "SELECT relname\nFROM pg_class\nWHERE relkind = 'r'\nLIMIT 5;\n\nSELECT relname, relkind\nFROM pg_class\nWHERE relkind = 'r'\nLIMIT 5;",
+        "expected": "第二组有两列，`relkind` 都是 `r`。没有指定排序时，具体抽到哪五张表取决于数据库的读取顺序。"
+      }
+    ],
+    "file": "03-select-basics.md",
+    "en": "SELECT Basics",
+    "group": "基础查询"
+  },
+  {
+    "id": 4,
+    "title": "用 WHERE 筛选行",
+    "intro": "从系统视图 `pg_tables` 查表名时，你可能只关心某个模式下的表，或只想找以某段文字开头的名字。把条件放在 `WHERE` 后，就能逐行筛选。",
+    "points": [
+      "`WHERE` 只保留条件为真的行。判断值是否缺失要用 `IS NULL`，写 `= NULL` 得到的是未知。",
+      "`LIKE` 中 `%` 可以匹配任意长度的文本，`_` 匹配一个字符。`ILIKE` 会忽略大小写。",
+      "`IN` 检查是否属于列表，`BETWEEN` 包含两端。组合条件时，`AND` 的优先级高于 `OR`。"
+    ],
+    "tip": "在 `LIKE` 模式里，`pg_a%` 中的下划线也能匹配其他字符。换成正则表达式 `^pg_a.*` 后，下划线按字面匹配。",
+    "setup": "",
+    "example": "-- 只保留系统目录中的表\nSELECT schemaname, tablename\nFROM pg_tables\nWHERE schemaname = 'pg_catalog'\nORDER BY tablename\nLIMIT 3;\n\n-- 用通配符匹配名称\nSELECT tablename\nFROM pg_tables\nWHERE tablename LIKE 'pg_a%'\nORDER BY tablename\nLIMIT 5;\n\n-- 忽略大小写\nSELECT tablename FROM pg_tables WHERE tablename ILIKE 'PG_Class' LIMIT 1;\n\n-- 用 AND 和 NOT 组合筛选条件\nSELECT tablename\nFROM pg_tables\nWHERE schemaname = 'pg_catalog'\n  AND tablename LIKE 'pg_%'\n  AND tablename NOT LIKE 'pg_stat_%'\nORDER BY tablename\nLIMIT 5;\n\n-- 匹配给定清单中的名字\nSELECT tablename\nFROM pg_tables\nWHERE tablename IN ('pg_class', 'pg_database', 'pg_namespace')\nORDER BY tablename;\n\n-- 取 3 到 7，两端都包含\nSELECT n FROM generate_series(1, 10) AS n WHERE n BETWEEN 3 AND 7;",
+    "tasks": [
+      {
+        "title": "筛选公共模式",
+        "prompt": "把第一个查询的模式改成 `public`，列出表名并按名称排序。",
+        "hint": "沿用 `pg_tables` 视图，用 `schemaname` 与单引号包围的字符串比较。",
+        "solution": "SELECT schemaname, tablename\nFROM pg_tables\nWHERE schemaname = 'public'\nORDER BY tablename;",
+        "expected": "只会显示 `public` 中的表。如果这个模式还没建表，结果是零行，查询依然成功。"
+      },
+      {
+        "title": "试试正则表达式",
+        "prompt": "用正则表达式筛选以 `pg_a` 开头的表名，按名称排序。",
+        "hint": "`~` 用来匹配正则表达式。`^` 锚定开头，`.*` 允许后面再出现任意字符。",
+        "solution": "SELECT tablename\nFROM pg_tables\nWHERE tablename ~ '^pg_a.*'\nORDER BY tablename;",
+        "expected": "结果中可以找到 `pg_am`、`pg_attribute` 等表，所有名称都以同一段文字开头。"
+      }
+    ],
+    "file": "04-where.md",
+    "en": "WHERE",
+    "group": "基础查询"
+  },
+  {
+    "id": 5,
+    "title": "用 ORDER BY 排序",
+    "intro": "同样一批表名，可以按字母、所属模式或名字长度排列。`ORDER BY` 决定行的先后。只取前几行时，排序方式还直接决定哪些行会出现在结果中。",
+    "points": [
+      "默认按 `ASC` 升序排列，写上 `DESC` 就能降序。每个排序字段可以单独指定方向。",
+      "按多列排序时，先看第一列，值相同的行再比较下一列。也能按 `length()` 等表达式排序。",
+      "升序时空值默认排在最后，降序时排在最前。可用 `NULLS FIRST` 或 `NULLS LAST` 指定位置。"
+    ],
+    "tip": "当排序字段有重复时，再加一个唯一标识作为最后的排序依据。这样即使多行并列，分页顺序也能保持稳定。",
+    "setup": "",
+    "example": "-- 按表名升序\nSELECT tablename\nFROM pg_tables\nWHERE schemaname = 'pg_catalog'\nORDER BY tablename\nLIMIT 4;\n\n-- 按表名降序\nSELECT tablename\nFROM pg_tables\nWHERE schemaname = 'pg_catalog'\nORDER BY tablename DESC\nLIMIT 4;\n\n-- 先排模式，再排表名\nSELECT schemaname, tablename\nFROM pg_tables\nORDER BY schemaname, tablename\nLIMIT 5;\n\n-- 把空值放到最前面\nSELECT * FROM (VALUES (1), (NULL), (2)) AS t(n) ORDER BY n NULLS FIRST;\n\n-- 按名称长度降序\nSELECT tablename, length(tablename) AS len\nFROM pg_tables\nWHERE schemaname = 'pg_catalog'\nORDER BY length(tablename) DESC\nLIMIT 3;",
+    "tasks": [
+      {
+        "title": "按两列排序",
+        "prompt": "列出 `pg_tables` 中的模式和表名，先按模式升序，同一模式里的表再按名称升序。",
+        "hint": "`ORDER BY` 后写两个字段，用逗号隔开。排在前面的字段优先。",
+        "solution": "SELECT schemaname, tablename\nFROM pg_tables\nORDER BY schemaname, tablename;",
+        "expected": "同一个模式的表会挨在一起。切换到下一个模式后，表名在新模式内重新按升序排列。"
+      },
+      {
+        "title": "找最长的表名",
+        "prompt": "只看 `pg_catalog` 模式，选出表名最长的三张表，同时显示名称长度。",
+        "hint": "用 `length(tablename)` 计算长度，按长度降序。可再按表名升序打破并列。",
+        "solution": "SELECT tablename, length(tablename) AS len\nFROM pg_tables\nWHERE schemaname = 'pg_catalog'\nORDER BY len DESC, tablename\nLIMIT 3;",
+        "expected": "第一行的 `len` 最大。若两个表名一样长，名称排在前面的会先出现。"
+      }
+    ],
+    "file": "05-order-by.md",
+    "en": "ORDER BY",
+    "group": "基础查询"
+  },
+  {
+    "id": 6,
+    "title": "从表中读取数据",
+    "intro": "`fruits` 表里已有八行水果数据。试着从显示整张表开始，逐步调整列的顺序、列名和筛选条件，最后用 `count(*)` 确认表里有多少行。",
+    "points": [
+      "`SELECT *` 展示全部列。明确写出列名，可以只取需要的字段，也可以调整显示顺序。",
+      "`AS` 设置结果中的列名。例如用 `id AS fruit_id` 输出编号，表中的列名仍然是 `id`。",
+      "`FROM` 指定表，`WHERE` 筛选行，`ORDER BY` 排列结果。每个子句单独写一行更容易修改。"
+    ],
+    "tip": "临时查看内容时用 `*` 很方便。给应用写查询时，明确列名可以避免表里新增一列后，程序读到意外的字段。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits (id, name) VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 按编号查看整张表\nSELECT * FROM fruits ORDER BY id;\n\n-- 交换两列的显示顺序\nSELECT name, id FROM fruits ORDER BY id;\n\n-- 为结果列取别名\nSELECT id AS fruit_id, name AS fruit_name FROM fruits ORDER BY id LIMIT 3;\n\n-- 先筛选编号，再按名称排序\nSELECT id, name\nFROM fruits\nWHERE id BETWEEN 2 AND 4\nORDER BY name;\n\n-- 统计总行数\nSELECT count(*) AS total FROM fruits;",
+    "tasks": [
+      {
+        "title": "只看生成的行",
+        "prompt": "取出 `fruits` 里编号大于 100 的所有列，按编号检查生成的数据。",
+        "hint": "在表名后加 `WHERE id > 100`。",
+        "solution": "SELECT * FROM fruits\nWHERE id > 100\nORDER BY id;",
+        "expected": "得到 3 行。编号为 101、102、103，对应 `fruit_1`、`fruit_2`、`fruit_3`。"
+      },
+      {
+        "title": "按名称排列",
+        "prompt": "只显示 `name` 一列，把整张表的水果名称按字母顺序排列。",
+        "hint": "列名会在 `SELECT` 和 `ORDER BY` 后各出现一次。",
+        "solution": "SELECT name FROM fruits ORDER BY name;",
+        "expected": "得到 8 行、1 列。第一项是 `apple`，最后一项是 `fruit_3`。"
+      },
+      {
+        "title": "制作水果标签",
+        "prompt": "把每行的编号、英文冒号、空格和名称拼成一列，列名设为 `label`。",
+        "hint": "用两个 `||` 把三个部分连接起来，分隔符写成 `': '`。",
+        "solution": "SELECT id || ': ' || name AS label\nFROM fruits\nORDER BY id;",
+        "expected": "每种水果占一行，开头是 `1: apple` 和 `2: banana`。拼接得到的标签仅出现在查询结果中。"
+      }
+    ],
+    "file": "06-select-from-table.md",
+    "en": "SELECT from a Table",
+    "group": "基础查询"
+  },
+  {
+    "id": 7,
+    "title": "用 LIMIT 和 OFFSET 分页",
+    "intro": "每页显示三种水果，怎样取出第二页？先用 `ORDER BY` 指定稳定的顺序，再用 `OFFSET` 跳过前面几行，用 `LIMIT` 决定这一页最多显示几行。",
+    "points": [
+      "`LIMIT 2 OFFSET 1` 会跳过第一行，再取两行。偏移量从 0 开始，末页可能只有一行。",
+      "每页取 `p` 行，第 `k` 页应跳过 `(k - 1) * p` 行。偏移量很大时，数据库仍要处理被跳过的行。",
+      "按有索引的唯一键翻页时，可以记住上一页最后一个值，下一次直接筛选其后的记录。"
+    ],
+    "tip": "用编号降序翻页时，下一页应查更小的编号。若用的排序列可能重复，还需带上唯一键来定位上一页的最后一行。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits (id, name) VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 按编号取前两行\nSELECT * FROM fruits ORDER BY id LIMIT 2;\n\n-- 跳过第一行，再取两行\nSELECT * FROM fruits ORDER BY id LIMIT 2 OFFSET 1;\n\n-- 每页三行的第二页\nSELECT * FROM fruits ORDER BY id LIMIT 3 OFFSET 3;\n\n-- 记住上一页最后一个编号\nSELECT * FROM fruits WHERE id > 2 ORDER BY id LIMIT 2;",
+    "tasks": [
+      {
+        "title": "找第三大的编号",
+        "prompt": "把编号从大到小排列，每次取一行。分别试试偏移量 0、1 和 2，找出第三大的编号。",
+        "hint": "最大值之前没有要跳过的行。要取第三个值，就先跳过两个。",
+        "solution": "SELECT id FROM fruits ORDER BY id DESC LIMIT 1 OFFSET 0;\nSELECT id FROM fruits ORDER BY id DESC LIMIT 1 OFFSET 1;\nSELECT id FROM fruits ORDER BY id DESC LIMIT 1 OFFSET 2;",
+        "expected": "三次分别返回 103、102、101。第三大的编号是 101。"
+      },
+      {
+        "title": "按上次位置翻页",
+        "prompt": "假设按编号降序浏览，上一次刚读到 102。用 `WHERE` 取下一行，不再计算偏移量。",
+        "hint": "先限制 `id < 102`，再按编号降序取第一行。",
+        "solution": "SELECT id FROM fruits\nWHERE id < 102\nORDER BY id DESC\nLIMIT 1;",
+        "expected": "得到 101。再把 102 换成 101，会得到 5。这种写法允许编号之间存在空缺。"
+      }
+    ],
+    "file": "07-limit-offset.md",
+    "en": "LIMIT and OFFSET",
+    "group": "基础查询"
+  },
+  {
+    "id": 8,
+    "title": "用 DISTINCT 去重",
+    "intro": "当几行数据里出现了同一个水果名，你可能想看一份不重复的名单，也可能希望每个名字只留下编号最大的一行。这两件事分别用 `DISTINCT` 和 `DISTINCT ON` 来做。",
+    "points": [
+      "`DISTINCT` 比较所有输出列。即使两行的 `name` 相同，只要 `id` 不同，输出两列时就会同时保留。",
+      "`DISTINCT ON (name)` 每个名字只取一行。用 `ORDER BY name, id DESC` 让最大编号排在前面。",
+      "去重时多个 `NULL` 会归为一类。要统计不同的非空值个数，可以用 `count(DISTINCT name)`。"
+    ],
+    "tip": "`DISTINCT ON` 的分组表达式要放在 `ORDER BY` 的开头。省略排序时，组内留下哪一行没有保证。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits (id, name) VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 只看不同的名字\nSELECT DISTINCT name FROM fruits ORDER BY name LIMIT 5;\n\n-- 对编号和名字的组合去重\nSELECT DISTINCT id, name FROM fruits ORDER BY id LIMIT 3;\n\n-- 同一首字母下保留编号最小的水果\nSELECT DISTINCT ON (substring(name, 1, 1)) substring(name, 1, 1) AS letter, id, name\nFROM fruits\nORDER BY substring(name, 1, 1), id;\n\n-- 重复的空值只保留一个\nSELECT DISTINCT n FROM (VALUES (1), (NULL), (NULL), (2)) AS t(n) ORDER BY n;",
+    "tasks": [
+      {
+        "title": "插入重复名字",
+        "prompt": "先统计水果名的种类数，再插入编号为 10 的 `apple`。查询去重后的名字，核对总行数和种类数。",
+        "hint": "`count(*)` 统计所有行。`count(DISTINCT name)` 统计不同的非空名称。",
+        "solution": "SELECT count(DISTINCT name) AS kinds FROM fruits;\nINSERT INTO fruits (id, name) VALUES (10, 'apple');\nSELECT DISTINCT name FROM fruits ORDER BY name;\nSELECT count(*) AS rows, count(DISTINCT name) AS kinds FROM fruits;",
+        "expected": "总行数增至 9，名字仍有 8 种。新加的 `apple` 和原来的 `apple` 在名单中只出现一次。"
+      },
+      {
+        "title": "保留最大编号",
+        "prompt": "插入另一行 `(10, 'apple')`，每个名字保留编号最大的一行，显示名称和编号。",
+        "hint": "用 `DISTINCT ON (name)` 分组，排序时先写名字，再按编号降序排列。",
+        "solution": "INSERT INTO fruits (id, name) VALUES (10, 'apple');\nSELECT DISTINCT ON (name) name, id\nFROM fruits\nORDER BY name, id DESC;",
+        "expected": "结果有 8 行，`apple` 对应 10。改成 `id ASC` 再运行，留下的编号会变成 1。"
+      }
+    ],
+    "file": "08-distinct.md",
+    "en": "DISTINCT",
+    "group": "基础查询"
+  },
+  {
+    "id": 9,
+    "title": "理解 NULL 与三值逻辑",
+    "intro": "数据有时会缺失。SQL 用 `NULL` 标记缺失或未知的值。比较结果除了真和假，也可能是未知。试着预测一下，`WHERE name = NULL` 能查出哪些行？",
+    "points": [
+      "用 `IS NULL` 或 `IS NOT NULL` 判断是否缺失。普通比较遇到空值会得到未知，`WHERE` 会过滤掉它。",
+      "`TRUE OR NULL` 为真，`FALSE AND NULL` 为假。只要已有的值足以确定结果，就能得到明确答案。",
+      "`COALESCE` 返回第一个非空参数。`NULLIF(a,b)` 在两者相等时返回空值，否则返回 `a`。"
+    ],
+    "tip": "想让两个空值也算相等，可以用 `a IS NOT DISTINCT FROM b`。它总能给出真或假，适合比较允许缺失的字段。",
+    "setup": "",
+    "example": "-- 用 NULL 表示缺失\nSELECT 1 AS a, NULL AS b;\n\n-- 用等号比较会得到未知，因此没有行通过筛选\nSELECT * FROM (VALUES (1, NULL)) AS t(id, name) WHERE name = NULL;\n\n-- 用 IS NULL 和 IS NOT NULL 判断\nSELECT * FROM (VALUES (1, NULL)) AS t(id, name) WHERE name IS NULL;\nSELECT * FROM (VALUES (1, 'x')) AS t(id, name) WHERE name IS NOT NULL;\n\n-- 加法和文本拼接遇到空值\nSELECT 1 + NULL AS one_plus_null, 'a' || NULL AS concat_null;\n\n-- 选出第一个非空值\nSELECT COALESCE(NULL, NULL, 'default') AS coalesced;\n\n-- 相等时返回空值\nSELECT NULLIF(0, 0) AS hides_zero, NULLIF(5, 0) AS keeps_five;\n\n-- 比较三种逻辑运算的结果\nSELECT (TRUE AND NULL) AS t_and_n, (TRUE OR NULL) AS t_or_n, (FALSE AND NULL) AS f_and_n;",
+    "tasks": [
+      {
+        "title": "比较空值",
+        "prompt": "分别计算 1 和空值是否相等、1 是否非空，以及两个空值是否可以视为相同。",
+        "hint": "将 `=`、`IS NOT NULL` 和 `IS NOT DISTINCT FROM` 的结果放到同一行比较。",
+        "solution": "SELECT 1 = NULL AS ordinary_equal,\n       1 IS NOT NULL AS has_value,\n       NULL IS NOT DISTINCT FROM NULL AS same;",
+        "expected": "三列依次为 `NULL`、真、真。第一项缺少足够信息，后两项使用了专门处理空值的判断方式。"
+      },
+      {
+        "title": "统计非空值",
+        "prompt": "构造 `(1, NULL)` 和 `(2, 'x')` 两行，分别统计总行数和第二列有值的行数。",
+        "hint": "用 `VALUES` 构造临时数据，为两列取名 `a` 和 `b`，比较 `count(*)` 和 `count(b)`。",
+        "solution": "SELECT count(*) AS rows, count(b) AS non_null_b\nFROM (VALUES (1, NULL), (2, 'x')) AS t(a, b);",
+        "expected": "总行数为 2，第二列有值的行数为 1。`count(b)` 跳过了第一行里的空值。"
+      }
+    ],
+    "file": "09-nulls.md",
+    "en": "NULLs",
+    "group": "基础查询"
+  },
+  {
+    "id": 10,
+    "title": "表达式与类型转换",
+    "intro": "把编号和名称拼成标签，或按名字的长度筛选水果，都可以用表达式完成。把表达式写在 `SELECT`、`WHERE` 和 `ORDER BY` 后，分别试试计算、筛选和排序。",
+    "points": [
+      "用 `||` 拼接文本。`upper(name)` 将名字转为大写，`length(name)` 返回字符数。",
+      "`值::类型` 是 PostgreSQL 的转换语法，和标准写法 `CAST(值 AS 类型)` 能达到同样的效果。",
+      "整数除法会向零截断。将 `numeric` 转为 `integer` 则会四舍五入，例如 `3.7` 转换后是 4。"
+    ],
+    "tip": "当文本无法按目标类型解析时，转换会报错。可以先用 `pg_typeof()` 查看计算结果的类型，再决定是否需要显式转换。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits (id, name) VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 算术运算和文本拼接\nSELECT 10 + 2 AS sum, 10 * 2 AS product, 10 / 4 AS int_div, 10 / 4.0 AS real_div;\nSELECT 'Hello ' || 'world' AS greeting;\nSELECT 'fruit_' || 1 AS labeled;\n\n-- 在输出列中调用函数\nSELECT upper(name), length(name), name || ' (#' || id || ')' AS label\nFROM fruits ORDER BY id LIMIT 3;\n\n-- 根据计算结果筛选\nSELECT * FROM fruits WHERE id * 2 > 4 ORDER BY id LIMIT 3;\n\n-- 根据名称长度排序\nSELECT id, name FROM fruits ORDER BY length(name) DESC LIMIT 3;\n\n-- 两种类型转换写法\nSELECT '42'::integer AS to_int, 42::text AS to_text, '2024-01-15'::date AS to_date;\nSELECT CAST(3.7 AS integer) AS rounded;",
+    "tasks": [
+      {
+        "title": "拼接展示列",
+        "prompt": "按编号取前三种水果，保留编号和名称，再追加形如 `1: apple` 的 `label` 列。",
+        "hint": "前两列直接写原列名。第三列用 `||` 拼接编号、分隔符和名称。",
+        "solution": "SELECT id, name, id || ': ' || name AS label\nFROM fruits\nORDER BY id\nLIMIT 3;",
+        "expected": "得到三行三列，末列依次是 `1: apple`、`2: banana` 和 `3: cherry`。"
+      },
+      {
+        "title": "按长度筛选",
+        "prompt": "筛选 `fruits` 中名称长度大于 5 个字符的水果，只返回名称。",
+        "hint": "将 `length(name) > 5` 写入 `WHERE` 子句。",
+        "solution": "SELECT name FROM fruits\nWHERE length(name) > 5\nORDER BY id;",
+        "expected": "返回 6 行。`apple` 恰好有 5 个字符，`date` 只有 4 个，它们都没有入选。"
+      },
+      {
+        "title": "把文本转成数值",
+        "prompt": "把字符串 `'3.14'` 转为精确小数，乘以 2，将结果命名为 `doubled`。",
+        "hint": "在字符串后加 `::numeric`，再进行乘法。",
+        "solution": "SELECT '3.14'::numeric * 2 AS doubled;",
+        "expected": "结果为 6.28。也可以写成 `CAST('3.14' AS numeric) * 2`。"
+      }
+    ],
+    "file": "10-expressions.md",
+    "en": "Expressions",
+    "group": "基础查询"
+  },
+  {
+    "id": 11,
+    "title": "整数、小数与浮点数",
+    "intro": "一个订单里有商品数量、单价和重量。数量要用整数，单价需要精确到分，重量则可能来自有误差的测量。对照这些场景，看看 PostgreSQL 的三类数值如何取舍。",
+    "points": [
+      "`smallint`、`integer`、`bigint` 分别占 2、4、8 字节，适用的整数范围依次扩大。",
+      "`numeric(10,2)` 最多存 10 位十进制数字，其中 2 位用于小数，整数部分最多 8 位。",
+      "`real` 和 `double precision` 是近似数。浮点计算得到的值和显示出来的短小数可能有细微差异。"
+    ],
+    "tip": "用 `pg_typeof(表达式)` 查看数据库推断出的结果类型。比如 `1 / 2` 的类型是 `integer`，`1.0 / 2` 则是 `numeric`。",
+    "setup": "",
+    "example": "-- 三种整数类型\nSELECT 1::smallint AS s, 1::integer AS i, 1000000::bigint AS b;\n\n-- 查看整数字面量的默认类型\nSELECT pg_typeof(1) AS literal_int_type;\n\n-- 指定总位数和小数位数\nSELECT 3.14::numeric(4, 2) AS pi, 12345.67::numeric(7, 2) AS money;\n\n-- 精确小数相加\nSELECT '0.1'::numeric + '0.2'::numeric AS exact;\n\n-- 双精度浮点数相加\nSELECT 0.1::double precision + 0.2::double precision AS approximate;\n\n-- 生成一组连续整数\nSELECT generate_series(1, 5) AS n;",
+    "tasks": [
+      {
+        "title": "记录商品单价",
+        "prompt": "建一张临时表 `p`，包含整数编号和两位小数的单价。插入单价为 9.99 和 1234.5 的两行，查看保存结果。",
+        "hint": "用 `CREATE TEMP TABLE` 建表，价格列声明为 `numeric(10,2)`。",
+        "solution": "CREATE TEMP TABLE p (id integer, price numeric(10,2));\nINSERT INTO p VALUES (1, 9.99), (2, 1234.5);\nSELECT * FROM p ORDER BY id;",
+        "expected": "两行单价的数值分别是 9.99 和 1234.50。固定小数位数后，第二个价格也按两位小数保存。"
+      },
+      {
+        "title": "观察浮点误差",
+        "prompt": "把 0.1 和 0.2 分别转为 `real` 后相加。将和转成双精度再显示一次，看看藏在短小数后面的差异。",
+        "hint": "先用括号包住两项之和，再写 `::double precision`，这样加法仍然按单精度进行。",
+        "solution": "SELECT 0.1::real + 0.2::real AS approx,\n       (0.1::real + 0.2::real)::double precision AS expanded,\n       0.1::numeric + 0.2::numeric AS exact;",
+        "expected": "第一列可能显示为 0.3，第二列约为 0.30000001192。第三列用十进制精确计算，结果正好是 0.3。"
+      }
+    ],
+    "file": "11-numeric-types.md",
+    "en": "Numeric Types",
+    "group": "数据类型"
+  },
+  {
+    "id": 12,
+    "title": "文本类型与长度",
+    "intro": "存放名字时，什么时候该限制长度？比较 `text`、`varchar(n)` 和 `char(n)`，再用带重音的单词数一数字符和字节，就能看出这些概念的差别。",
+    "points": [
+      "`text` 没有声明长度上限。需要限制最多输入几个字符时，可选用 `varchar(n)`。",
+      "`char(n)` 会在尾部补空格。`length` 会忽略这类尾部空格，`octet_length` 则计入它们占用的字节。",
+      "在 UTF-8 编码下，`café` 有 4 个字符、5 个字节。文本的排序顺序由所用的排序规则决定。"
+    ],
+    "tip": "如果希望按字节顺序比较数据库编码中的字符串，可以试试 `COLLATE \"C\"`。留意示例中大写字母和小写字母的位置。",
+    "setup": "",
+    "example": "-- 普通文本\nSELECT 'hello'::text AS t, length('hello'::text) AS chars;\n\n-- 限制最多十个字符\nSELECT 'hi'::varchar(10) AS v, length('hi'::varchar(10)) AS chars;\n\n-- 比较定长字符的有效长度和占用字节\nSELECT 'ab'::char(5) AS c, length('ab'::char(5)) AS chars, octet_length('ab'::char(5)) AS bytes,\n       '|' || 'ab'::char(5) || '|' AS joined;\n\n-- 带重音字符在 UTF-8 中占多个字节\nSELECT char_length('café') AS chars, octet_length('café') AS bytes;\n\n-- 使用 C 排序规则\nSELECT * FROM (VALUES ('apple'), ('Banana'), ('cherry')) AS t(name)\nORDER BY name COLLATE \"C\";",
+    "tasks": [
+      {
+        "title": "看见补齐的空格",
+        "prompt": "把 `x` 分别转为 `text` 和 `char(3)`，比较字符数。再用 `octet_length` 检查后者占用的字节。",
+        "hint": "分别调用 `length` 和 `octet_length`，直接传入 `char(3)` 值。",
+        "solution": "SELECT length('x'::text) AS text_chars,\n       length('x'::char(3)) AS fixed_chars,\n       octet_length('x'::char(3)) AS fixed_bytes;",
+        "expected": "三列分别为 1、1、3。`char(3)` 补齐了两个空格，`length` 会忽略它们，字节计数则保留。"
+      },
+      {
+        "title": "比较尾部空格",
+        "prompt": "把带三个尾部空格的 `foo` 转为 `char(6)`，再与 `char(3)` 的 `foo` 比较。用 `text` 再试一次。",
+        "hint": "分别在等号两侧指定相同的类型家族，保留第一个字符串中的尾部空格。",
+        "solution": "SELECT 'foo   '::char(6) = 'foo'::char(3) AS fixed_equal,\n       'foo   '::text = 'foo'::text AS text_equal;",
+        "expected": "第一列为真，第二列为假。两个 `char` 值比较时会忽略尾部空格，普通文本比较时空格也参与比较。"
+      }
+    ],
+    "file": "12-text-types.md",
+    "en": "Text Types",
+    "group": "数据类型"
+  },
+  {
+    "id": 13,
+    "title": "布尔值与日期时间",
+    "intro": "一条订单记录常常需要回答两个问题，是否已经支付，以及何时支付。比较布尔值和几种日期时间类型，再观察同一事务中两次读取时间的结果。",
+    "points": [
+      "`boolean` 可保存真或假，也可以允许空值。`'yes'`、`'1'` 等文本都可以转换为真。",
+      "`date` 记录日期，`timestamp` 记录不带时区的日期和时间，`timestamptz` 记录一个确定的时刻。",
+      "日期加上整数会向后推移相应天数。要按小时或月份调整时间，可用 `interval` 表示间隔。"
+    ],
+    "tip": "同一个 `timestamptz` 在不同时区可能显示成不同的钟表时间。用 `SHOW timezone` 查看当前会话的时区。",
+    "setup": "",
+    "example": "-- 布尔值和比较结果\nSELECT true AS t, false AS f, (1 = 1) AS same;\n\n-- 将不同的文本转换为布尔值\nSELECT 'yes'::boolean AS yes, 'n'::boolean AS n, '1'::boolean AS one;\n\n-- 查看当前日期和时间\nSELECT current_date AS today,\n       current_timestamp AS now_tz,\n       localtimestamp AS now_local,\n       current_time AS time_now;\n\n-- 比较三种日期时间类型\nSELECT '2024-01-15'::date AS d,\n       '2024-01-15 10:30:00'::timestamp AS ts,\n       '2024-01-15 10:30:00+00'::timestamptz AS ts_tz;\n\n-- 按天和小时计算时间差\nSELECT current_date + 7 AS in_a_week,\n       current_timestamp - interval '1 hour' AS an_hour_ago,\n       date '2024-12-31' - date '2024-01-01' AS days_between;\n\n-- 提取年份和星期几\nSELECT extract(year FROM current_date) AS year,\n       extract(dow  FROM current_date) AS day_of_week;",
+    "tasks": [
+      {
+        "title": "比较三个时钟",
+        "prompt": "在一行中同时取出 `current_timestamp`、`now()` 和 `clock_timestamp()`，对照它们的值。",
+        "hint": "`current_timestamp` 可以直接使用，另外两个函数都要加上括号。",
+        "solution": "SELECT current_timestamp AS transaction_time,\n       now() AS now_time,\n       clock_timestamp() AS wall_time;",
+        "expected": "前两列取的都是事务开始时间，因此相等。第三列读取执行函数时的时钟，可能稍晚。"
+      },
+      {
+        "title": "等待一秒再查询",
+        "prompt": "开启事务，记录一次 `now()` 和 `clock_timestamp()`，等待一秒后再读一次，最后提交。",
+        "hint": "在 `BEGIN` 和 `COMMIT` 之间运行两次查询，用 `SELECT pg_sleep(1)` 让它们相隔一秒。",
+        "solution": "BEGIN;\nSELECT now() AS tx_time, clock_timestamp() AS wall_time;\nSELECT pg_sleep(1);\nSELECT now() AS tx_time, clock_timestamp() AS wall_time;\nCOMMIT;",
+        "expected": "两次 `tx_time` 完全相同，`wall_time` 则相差约一秒。事务内 `now()` 的值保持不变。"
+      }
+    ],
+    "file": "13-boolean-and-dates.md",
+    "en": "Boolean and Dates",
+    "group": "数据类型"
+  },
+  {
+    "id": 14,
+    "title": "UUID 与 JSONB",
+    "intro": "为文档生成随机标识，再查询它的内容。`uuid` 可以在不同系统中独立生成标识。`jsonb` 适合存储字段不完全固定的数据，也支持按路径取值和按内容筛选。",
+    "points": [
+      "`gen_random_uuid()` 生成一个随机的第 4 版 UUID，每次执行都很可能得到不同的结果。",
+      "对 `jsonb` 使用 `->` 保留 JSON 类型，用 `->>` 得到文本。多层路径可以改用 `#>` 或 `#>>`。",
+      "`@>` 判断左侧文档是否包含右侧内容。给 `jsonb` 列建立 GIN 索引，可以加速这类条件的查找。"
+    ],
+    "tip": "JSON 数组的下标从 0 开始。`jsonb` 保存解析后的值，键的顺序和空格可能有变化。要保留输入文本的排版，可以用 `json`。",
+    "setup": "",
+    "example": "-- 生成随机 UUID\nSELECT gen_random_uuid() AS id;\n\n-- 创建 JSONB 值\nSELECT '{\"name\": \"Alice\", \"age\": 30, \"tags\": [\"admin\", \"beta\"]}'::jsonb AS j;\n\n-- 比较 JSONB 和文本结果\nSELECT '{\"name\": \"Alice\"}'::jsonb -> 'name'  AS as_jsonb,\n       '{\"name\": \"Alice\"}'::jsonb ->> 'name' AS as_text;\n\n-- JSON 数组下标 1 对应第二个元素\nSELECT '[\"a\", \"b\", \"c\"]'::jsonb -> 1 AS second;\n\n-- 沿多层路径取出城市\nSELECT '{\"user\": {\"address\": {\"city\": \"Paris\"}}}'::jsonb #>> '{user, address, city}' AS city;\n\n-- 检查文档包含的内容\nSELECT '{\"name\": \"Alice\", \"age\": 30}'::jsonb @> '{\"name\": \"Alice\"}'::jsonb AS contains_alice;\n\n-- 在文档表中查找带 admin 标签的用户\nDROP TABLE IF EXISTS docs_example;\nCREATE TABLE docs_example (id integer PRIMARY KEY, data jsonb);\nINSERT INTO docs_example VALUES\n  (1, '{\"name\": \"Alice\", \"tags\": [\"admin\"]}'),\n  (2, '{\"name\": \"Bob\",   \"tags\": [\"beta\"]}');\n\nSELECT id, data ->> 'name' AS name\nFROM docs_example\nWHERE data @> '{\"tags\": [\"admin\"]}';",
+    "tasks": [
+      {
+        "title": "提取文本姓名",
+        "prompt": "从 `{\"name\":\"Alice\"}` 中取出姓名，要求结果类型为 `text`。",
+        "hint": "使用 `->>`，再用 `pg_typeof` 检查结果类型。",
+        "solution": "SELECT '{\"name\":\"Alice\"}'::jsonb ->> 'name' AS name,\n       pg_typeof('{\"name\":\"Alice\"}'::jsonb ->> 'name') AS value_type;",
+        "expected": "得到 `Alice` 和 `text`。文本值不含 JSON 字符串两端的双引号。"
+      },
+      {
+        "title": "沿路径取城市",
+        "prompt": "在 `docs_example` 中新增编号为 3 的文档，给它加上 `user.address.city` 三层字段，再用 `#>>` 读取城市。",
+        "hint": "`#>>` 接收由键组成的路径，可以写成 `'{user,address,city}'`。",
+        "solution": "INSERT INTO docs_example (id, data)\nVALUES (3, '{\"user\":{\"address\":{\"city\":\"Paris\"}}}');\nSELECT id, data #>> '{user,address,city}' AS city\nFROM docs_example\nWHERE id = 3;",
+        "expected": "第三行文档的城市为 `Paris`。如果改成一条不存在的路径，取值表达式会返回空值。"
+      },
+      {
+        "title": "按标签查文档",
+        "prompt": "给 `docs_example.data` 建立 GIN 索引，然后用包含运算符查询带有 `admin` 标签的文档。",
+        "hint": "建索引时写 `USING gin (data)`，筛选条件右侧保持 `tags` 的数组结构。",
+        "solution": "CREATE INDEX docs_data_gin ON docs_example USING gin (data);\nSELECT id, data ->> 'name' AS name\nFROM docs_example\nWHERE data @> '{\"tags\":[\"admin\"]}'::jsonb;",
+        "expected": "查到编号 1 的 Alice。索引允许数据库加速包含查询，但示例表很小，查询计划仍可能选择顺序扫描。"
+      }
+    ],
+    "file": "14-uuid-jsonb.md",
+    "en": "UUID and JSONB",
+    "group": "数据类型"
+  },
+  {
+    "id": 15,
+    "title": "数组与枚举",
+    "intro": "一篇文章可以有多个标签，一张工单在某一刻只有一个状态。用 `text[]` 保存可变长度的标签列表，再用 `ENUM` 限定允许填写的工单状态。",
+    "points": [
+      "普通 SQL 数组默认从下标 1 开始。用 `tags[1]` 取第一个标签，用 `unnest(tags)` 将数组展开成多行。",
+      "`'tips' = ANY(tags)` 判断是否存在匹配项，`@>` 判断数组是否包含给定数组的所有元素。",
+      "`ENUM` 定义有限的一组可选值，排序依据是声明顺序。增加新值可以使用 `ALTER TYPE`。"
+    ],
+    "tip": "给已有枚举添加新值后，必须等这次变更所在的事务提交，才能使用新值。若状态经常增删，单独建表维护更方便。",
+    "setup": "",
+    "example": "-- 建立文章表，使用文本数组存标签\nDROP TABLE IF EXISTS posts_example;\nCREATE TABLE posts_example (\n  id   integer PRIMARY KEY,\n  title text,\n  tags  text[]\n);\n\nINSERT INTO posts_example VALUES\n  (1, 'Hello', ARRAY['intro', 'meta']),\n  (2, 'SQL tips', '{tips, postgres}'),\n  (3, 'Untagged', ARRAY[]::text[]);\n\n-- 读取第一个标签和数组长度\nSELECT id, title, tags[1] AS first_tag, array_length(tags, 1) AS tag_count\nFROM posts_example\nORDER BY id;\n\n-- 匹配任意一个元素\nSELECT id, title FROM posts_example WHERE 'tips' = ANY(tags);\n\n-- 判断标签集合是否包含 postgres\nSELECT id, title FROM posts_example WHERE tags @> ARRAY['postgres'];\n\n-- 定义工单状态并写入两张工单\nDROP TABLE IF EXISTS tickets_example;\nDROP TYPE  IF EXISTS ticket_status;\nCREATE TYPE ticket_status AS ENUM ('open', 'in_progress', 'closed');\n\nCREATE TABLE tickets_example (\n  id     integer PRIMARY KEY,\n  title  text,\n  status ticket_status NOT NULL DEFAULT 'open'\n);\nINSERT INTO tickets_example (id, title, status) VALUES (1, 'Bug 1', 'open'), (2, 'Bug 2', 'closed');\n\nSELECT * FROM tickets_example ORDER BY id;",
+    "tasks": [
+      {
+        "title": "把标签展开成行",
+        "prompt": "新增编号为 4 的文章，标签为 `intro`、`postgres`、`tips`。将所有文章的标签展开，每行显示文章编号和一个标签。",
+        "hint": "把 `unnest(tags) AS tag` 放到 `FROM posts_example` 后，二者用逗号隔开。",
+        "solution": "INSERT INTO posts_example (id, title, tags)\nVALUES (4, 'Learn SQL', ARRAY['intro','postgres','tips']);\nSELECT id, tag\nFROM posts_example, unnest(tags) AS tag\nORDER BY id, tag;",
+        "expected": "结果共有 7 行，其中编号 4 出现 3 次。编号 3 的标签数组为空，展开后没有对应行。"
+      },
+      {
+        "title": "补充工单状态",
+        "prompt": "为 `ticket_status` 增加 `reopened`，插入一张处于该状态的新工单，查看结果。",
+        "hint": "先执行 `ALTER TYPE ... ADD VALUE`，再单独执行插入语句。保持自动提交，让新状态在插入前生效。",
+        "solution": "ALTER TYPE ticket_status ADD VALUE 'reopened';\nINSERT INTO tickets_example (id, title, status)\nVALUES (3, 'Bug 3', 'reopened')\nRETURNING *;",
+        "expected": "返回编号 3 的新工单，状态是 `reopened`。新状态默认排在之前所有枚举值的后面。"
+      }
+    ],
+    "file": "15-arrays-and-enum.md",
+    "en": "Arrays and ENUM",
+    "group": "数据类型"
+  },
+  {
+    "id": 16,
+    "title": "用 CREATE TABLE 建表",
+    "intro": "从空库开始，给 `fruits` 定义一个整数编号和一个文本名称。建表后查询系统目录，检查新表位于哪个模式、有哪些列、每一列允许存放什么类型的值。",
+    "points": [
+      "在 `CREATE TABLE` 后给出表名，括号里用逗号隔开各列的名称、数据类型和约束。",
+      "普通表可长期保存数据。`TEMP` 表仅当前会话可用，`UNLOGGED` 表在数据库崩溃恢复后可能被清空。",
+      "用 `pg_tables` 查看表名和模式。用 `information_schema.columns` 检查列名、类型和可空性。"
+    ],
+    "tip": "`DROP TABLE IF EXISTS` 在表存在时会连同数据一起删除。这里用它重建练习表，已有业务表需要保留数据时，应考虑用 `ALTER TABLE` 修改。",
+    "setup": "",
+    "example": "-- 如果练习表已存在，先删除它\nDROP TABLE IF EXISTS fruits;\n\n-- 定义整数编号和文本名称\nCREATE TABLE fruits (\n  id   integer,\n  name text\n);\n\n-- 确认表所在的模式\nSELECT schemaname, tablename\nFROM pg_tables\nWHERE tablename = 'fruits';\n\n-- 按建表顺序检查每一列\nSELECT column_name, data_type, is_nullable\nFROM information_schema.columns\nWHERE table_name = 'fruits'\nORDER BY ordinal_position;",
+    "tasks": [
+      {
+        "title": "增加价格列",
+        "prompt": "重建练习表 `fruits`，在原来的 `id` 和 `name` 后添加 `price numeric(10,2)`，查出三列的定义。",
+        "hint": "从 `information_schema.columns` 选择列名、数据类型、精度和小数位数，按 `ordinal_position` 排序。",
+        "solution": "DROP TABLE IF EXISTS fruits;\nCREATE TABLE fruits (\n  id integer,\n  name text,\n  price numeric(10,2)\n);\nSELECT column_name, data_type, numeric_precision, numeric_scale\nFROM information_schema.columns\nWHERE table_schema = current_schema() AND table_name = 'fruits'\nORDER BY ordinal_position;",
+        "expected": "表里有三列。`price` 的类型为 `numeric`，精度为 10，小数位数为 2。"
+      },
+      {
+        "title": "扩大编号范围",
+        "prompt": "再次创建带价格列的水果表，把 `id` 改成 `bigint`。用 psql 命令 `\\d fruits` 查看最终结构。",
+        "hint": "用 `bigint` 替换 `integer`，最后在新的一行输入 `\\d fruits`，不加分号。",
+        "solution": "DROP TABLE IF EXISTS fruits;\nCREATE TABLE fruits (\n  id bigint,\n  name text,\n  price numeric(10,2)\n);\n\\d fruits",
+        "expected": "`id` 一列的类型变成 `bigint`，可存储更大的整数。其余两列为 `text` 和 `numeric(10,2)`。"
+      }
+    ],
+    "file": "16-create-table.md",
+    "en": "CREATE TABLE",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 17,
+    "title": "列类型与约束",
+    "intro": "商品必须有名称，价格不能小于零，没有指定类别时归入杂项。把这些规则写进 `products` 的表定义，观察数据库如何填充缺省值、拒绝无效输入。",
+    "points": [
+      "`NOT NULL` 要求该列有值。`DEFAULT` 在插入时省略该列或显式写出 `DEFAULT` 时生效。",
+      "`CHECK` 只在表达式为假时拒绝一行。若规则同时要求值不能为空，应再加上 `NOT NULL`。",
+      "给约束命名后，报错会指出违反了哪条规则。查询 `pg_constraint` 可以查看已保存的约束定义。"
+    ],
+    "tip": "空字符串、只有空格的字符串和 `NULL` 是三种情况。这里先用 `NOT NULL` 拒绝空值，再用 `length(trim(name)) > 0` 拒绝前两种输入。",
+    "setup": "",
+    "example": "-- 定义商品表和写入规则\nDROP TABLE IF EXISTS products;\n\nCREATE TABLE products (\n  id          integer PRIMARY KEY,\n  name        text NOT NULL,\n  price       numeric(10, 2) NOT NULL CHECK (price >= 0),\n  in_stock    boolean NOT NULL DEFAULT true,\n  category    text DEFAULT 'misc',\n  created_at  timestamptz NOT NULL DEFAULT current_timestamp,\n  CONSTRAINT name_not_blank CHECK (length(trim(name)) > 0)\n);\n\n-- 分别使用默认值和显式指定的值\nINSERT INTO products (id, name, price)              VALUES (1, 'Widget',    19.99);\nINSERT INTO products (id, name, price, in_stock)    VALUES (2, 'Gadget',    49.99, false);\nINSERT INTO products (id, name, price, category)    VALUES (3, 'Sprocket',  4.95, 'parts');\n\nSELECT * FROM products ORDER BY id;\n\n-- 读取已创建的约束及其定义\nSELECT conname, pg_get_constraintdef(oid) AS def\nFROM pg_constraint\nWHERE conrelid = 'products'::regclass\nORDER BY conname;",
+    "tasks": [
+      {
+        "title": "测试空白名称",
+        "prompt": "尝试插入编号 4 的商品，把名称设为三个空格、价格设为 5。观察数据库拒绝它的原因。",
+        "hint": "名称写成 `'   '`。本题预期出现约束错误，请在报错中找出约束名。",
+        "solution": "INSERT INTO products (id, name, price)\nVALUES (4, '   ', 5);",
+        "expected": "预期触发 `name_not_blank` 检查约束。去掉首尾空格后长度为 0，这一行无法插入。",
+        "errorCode": "23514"
+      },
+      {
+        "title": "测试负数价格",
+        "prompt": "尝试插入编号 5、名称为 `Negative`、价格为 -1 的商品，查看触发了哪条规则。",
+        "hint": "价格直接写数值 `-1`。本题预期出现违反 `CHECK` 的错误。",
+        "solution": "INSERT INTO products (id, name, price)\nVALUES (5, 'Negative', -1);",
+        "expected": "预期触发 `products_price_check`。表中规定了 `price >= 0`，负数价格会被拒绝。",
+        "errorCode": "23514"
+      },
+      {
+        "title": "限制商品类别",
+        "prompt": "新增名为 `category_valid` 的约束，要求非空的 `category` 只能取 `misc`、`parts` 或 `tools`。查询新约束。",
+        "hint": "使用 `ALTER TABLE ... ADD CONSTRAINT ... CHECK (...)`，把三个选项写进 `IN` 列表。",
+        "solution": "ALTER TABLE products\n  ADD CONSTRAINT category_valid\n  CHECK (category IN ('misc','parts','tools'));\n\nSELECT conname, pg_get_constraintdef(oid) AS definition\nFROM pg_constraint\nWHERE conrelid = 'products'::regclass\n  AND conname = 'category_valid';",
+        "expected": "原来的三件商品都符合规则，约束可以添加成功。目录里的定义可能把 `IN` 展开为 `= ANY`。"
+      }
+    ],
+    "file": "17-column-types-and-constraints.md",
+    "en": "Column Types and Constraints",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 18,
+    "title": "修改表结构与删除列",
+    "intro": "商品表已有数据，现在补充描述和货号，再尝试重命名、调整类型和删除列。通过 `ALTER TABLE` 修改现有结构，可以保留原有记录，并逐步检查每一步的影响。",
+    "points": [
+      "用 `ADD COLUMN` 新增列，`RENAME COLUMN` 修改列名，`DROP COLUMN` 删除列和这列保存的值。",
+      "`ALTER COLUMN ... TYPE` 改变数据类型。需要指定转换方式时，可以在后面写 `USING 表达式`。",
+      "可以把多条变更放进同一事务，一起提交或回滚。某些类型变更需要重写表，在大表上可能耗时较长。"
+    ],
+    "tip": "新建的必填列要让已有记录也能满足要求。示例为 `sku` 提供空字符串作为默认值，正则末尾的 `*` 允许零个字符。",
+    "setup": "-- 定义商品表和写入规则\nDROP TABLE IF EXISTS products;\n\nCREATE TABLE products (\n  id          integer PRIMARY KEY,\n  name        text NOT NULL,\n  price       numeric(10, 2) NOT NULL CHECK (price >= 0),\n  in_stock    boolean NOT NULL DEFAULT true,\n  category    text DEFAULT 'misc',\n  created_at  timestamptz NOT NULL DEFAULT current_timestamp,\n  CONSTRAINT name_not_blank CHECK (length(trim(name)) > 0)\n);\n\n-- 分别使用默认值和显式指定的值\nINSERT INTO products (id, name, price)              VALUES (1, 'Widget',    19.99);\nINSERT INTO products (id, name, price, in_stock)    VALUES (2, 'Gadget',    49.99, false);\nINSERT INTO products (id, name, price, category)    VALUES (3, 'Sprocket',  4.95, 'parts');",
+    "example": "-- 新增描述列\nALTER TABLE products ADD COLUMN description text;\n\n-- 给新货号列设置默认值\nALTER TABLE products ADD COLUMN sku text NOT NULL DEFAULT '';\n\n-- 重命名描述列\nALTER TABLE products RENAME COLUMN description TO short_desc;\n\n-- 限制货号长度\nALTER TABLE products ALTER COLUMN sku TYPE varchar(40);\n\n-- 限制货号只能包含大写字母、数字和连字符\nALTER TABLE products ADD CONSTRAINT sku_format CHECK (sku ~ '^[A-Z0-9-]*$');\n\n-- 删除短描述列\nALTER TABLE products DROP COLUMN short_desc;\n\n-- 给表换名，再改回来\nALTER TABLE products RENAME TO products_old;\nALTER TABLE products_old RENAME TO products;\n\nSELECT tablename FROM pg_tables WHERE tablename = 'products';",
+    "tasks": [
+      {
+        "title": "跟踪列的变化",
+        "prompt": "给 `products` 添加文本列 `notes`，重命名为 `remarks`，再将它删除。每一步都用 `\\d products` 检查表结构。",
+        "hint": "列的旧名称只在重命名之前有效。删除时使用新名称，注意将 `\\d` 放在独立的一行。",
+        "solution": "ALTER TABLE products ADD COLUMN notes text;\n\\d products\nALTER TABLE products RENAME COLUMN notes TO remarks;\n\\d products\nALTER TABLE products DROP COLUMN remarks;\n\\d products",
+        "expected": "第一次能看到 `notes`，第二次同一位置显示 `remarks`，最后这列消失。示例创建的 `sku` 列始终保留。"
+      }
+    ],
+    "file": "18-alter-table-and-drop.md",
+    "en": "ALTER TABLE and DROP",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 19,
+    "title": "主键与唯一约束",
+    "intro": "每个用户有一个固定编号和一个不能重复的邮箱。在选课表中，同一位学生可以选多门课，每门课也能有很多人选择，但相同的学生和课程组合只能出现一次。",
+    "points": [
+      "一张表最多有一个 `PRIMARY KEY`。主键中的每一列都不能为空，所有主键列的组合必须唯一。",
+      "一张表可以有多个 `UNIQUE` 约束。默认允许多个空值，邮箱再加 `NOT NULL` 可保证每人必须填写。",
+      "主键和唯一约束会自动创建唯一索引。复合主键 `(student_id, course_id)` 一起标识一条选课记录。"
+    ],
+    "tip": "如果某列允许缺失，却只能有一行是空值，PostgreSQL 15 起可使用 `UNIQUE NULLS NOT DISTINCT`。",
+    "setup": "",
+    "example": "-- 用户编号是主键，邮箱也必须唯一\nDROP TABLE IF EXISTS users_example;\n\nCREATE TABLE users_example (\n  id    integer PRIMARY KEY,\n  email text UNIQUE NOT NULL,\n  name  text NOT NULL\n);\n\nINSERT INTO users_example (id, email, name) VALUES\n  (1, 'alice@example.com', 'Alice'),\n  (2, 'bob@example.com',   'Bob');\n\nSELECT * FROM users_example ORDER BY id;\n\n-- 用学号和课程编号一起作为主键\nDROP TABLE IF EXISTS enrollments_example;\nCREATE TABLE enrollments_example (\n  student_id  integer,\n  course_id   integer,\n  enrolled_at timestamptz NOT NULL DEFAULT current_timestamp,\n  PRIMARY KEY (student_id, course_id)\n);\n\nINSERT INTO enrollments_example (student_id, course_id) VALUES (1, 100), (1, 200), (2, 100);\nSELECT * FROM enrollments_example ORDER BY student_id, course_id;\n\n-- 查看约束自动创建的索引\nSELECT indexname, indexdef\nFROM pg_indexes\nWHERE tablename IN ('users_example', 'enrollments_example')\nORDER BY indexname;",
+    "tasks": [
+      {
+        "title": "重复用户编号",
+        "prompt": "给新用户 X 使用编号 1，邮箱设为 `x@example.com`。观察是哪条约束拒绝了这条记录。",
+        "hint": "本题预期出现唯一性冲突。保持邮箱与现有记录不同，让冲突只发生在 `id` 上。",
+        "solution": "INSERT INTO users_example (id, email, name)\nVALUES (1, 'x@example.com', 'X');",
+        "expected": "编号 1 已属于 Alice，报错中的 `users_example_pkey` 指向主键约束。",
+        "errorCode": "23505"
+      },
+      {
+        "title": "重复用户邮箱",
+        "prompt": "换用新编号 3，给 Alice2 填入现有邮箱 `alice@example.com`。检查错误中的约束名。",
+        "hint": "本题预期出现唯一性冲突。这次编号可以通过主键检查，留意重复的字段。",
+        "solution": "INSERT INTO users_example (id, email, name)\nVALUES (3, 'alice@example.com', 'Alice2');",
+        "expected": "`users_example_email_key` 拒绝了相同的邮箱。即使主键不同，邮箱也必须唯一。",
+        "errorCode": "23505"
+      },
+      {
+        "title": "查看自动索引",
+        "prompt": "用 psql 的 `\\d` 分别检查用户表和选课表。找出主键索引、邮箱唯一索引和选课表的复合主键。",
+        "hint": "在 `\\d` 后加一个空格和表名。在结构说明的索引部分找 `PRIMARY KEY` 和 `UNIQUE`。",
+        "solution": "\\d users_example\n\\d enrollments_example",
+        "expected": "用户表有基于 `id` 和 `email` 的两个唯一索引。选课表只有一个主键索引，其中包含两列。"
+      }
+    ],
+    "file": "19-primary-keys-and-unique.md",
+    "en": "Primary Keys and Unique",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 20,
+    "title": "外键与级联删除",
+    "intro": "一条评论要有真实存在的作者，还可以回复另一条评论。删除作者时，数据库应该怎样处理他的评论和其他人的回复？在同一张表上设置两种外键，观察它们如何配合。",
+    "points": [
+      "`REFERENCES` 要求非空引用指向已有的键。例子中 `author_id` 指向作者表，`parent_id` 指向评论表本身。",
+      "`ON DELETE CASCADE` 连同关联行一起删除。`ON DELETE SET NULL` 保留关联行，只清空引用。",
+      "默认的 `NO ACTION` 会阻止留下无效引用。声明 `DEFERRABLE` 后，可将相应的检查延迟到事务提交时。"
+    ],
+    "tip": "PostgreSQL 不会自动在外键的引用列上建索引。对 `author_id`、`parent_id` 建索引，有助于在删除父记录时定位相关评论。",
+    "setup": "",
+    "example": "DROP TABLE IF EXISTS comments_example;\nDROP TABLE IF EXISTS authors_example;\n\n-- 作者与评论，评论还可以指向另一条评论\nCREATE TABLE authors_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE comments_example (\n  id        integer PRIMARY KEY,\n  author_id integer NOT NULL REFERENCES authors_example(id) ON DELETE CASCADE,\n  body      text NOT NULL,\n  parent_id integer REFERENCES comments_example(id) ON DELETE SET NULL\n);\n\nCREATE INDEX ON comments_example (author_id);\nCREATE INDEX ON comments_example (parent_id);\n\nINSERT INTO authors_example VALUES (1, 'Alice'), (2, 'Bob');\nINSERT INTO comments_example (id, author_id, body) VALUES\n  (1, 1, 'First!'),\n  (2, 2, 'Reply'),\n  (3, 1, 'Nice');\nUPDATE comments_example SET parent_id = 1 WHERE id = 2;\n\n-- 删除 Alice，同时删除她的评论，其他人的回复保留\nDELETE FROM authors_example WHERE id = 1;\nSELECT * FROM comments_example ORDER BY id;\n\n-- 查看评论表的两个外键定义\nSELECT conname, pg_get_constraintdef(oid) AS def\nFROM pg_constraint\nWHERE contype = 'f' AND conrelid = 'comments_example'::regclass;",
+    "tasks": [
+      {
+        "title": "引用不存在的作者",
+        "prompt": "新增编号 10、内容为 `orphan` 的评论，指定不存在的作者 99。观察外键检查结果。",
+        "hint": "只填写 `id`、`author_id` 和 `body`。本题预期出现外键错误。",
+        "solution": "INSERT INTO comments_example (id, author_id, body)\nVALUES (10, 99, 'orphan');",
+        "expected": "作者表中找不到编号 99，`comments_example_author_id_fkey` 拒绝写入这条评论。",
+        "errorCode": "23503"
+      },
+      {
+        "title": "观察级联删除",
+        "prompt": "为现有的 Bob 添加一位新同伴 Carol。让 Carol 发表评论，再让 Bob 的评论回复她。删除 Carol 后，检查两条评论的去向。",
+        "hint": "示例执行后 Bob 的编号是 2，评论编号也是 2。给 Carol 用编号 3，给新评论用编号 4，再更新 Bob 的 `parent_id`。",
+        "solution": "INSERT INTO authors_example VALUES (3, 'Carol');\nINSERT INTO comments_example (id, author_id, body)\nVALUES (4, 3, 'Welcome!');\nUPDATE comments_example SET parent_id = 4 WHERE id = 2;\nSELECT * FROM comments_example ORDER BY id;\n\nDELETE FROM authors_example WHERE id = 3;\nSELECT * FROM comments_example ORDER BY id;",
+        "expected": "删除前有两条评论。Carol 的评论随作者一起删除，Bob 的回复仍在，`parent_id` 从 4 变为空值。"
+      }
+    ],
+    "file": "20-foreign-keys.md",
+    "en": "Foreign Keys and REFERENCES",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 21,
+    "title": "非空约束与默认值",
+    "intro": "一条新任务只填编号和标题就够了吗？先对比两条任务，看看数据库给完成状态和优先级填了什么，再故意提交缺少标题或超出范围的数据。",
+    "points": [
+      "用 `NOT NULL` 保证每行都有值。若要禁止空字符串，还需额外的 `CHECK` 条件。",
+      "插入时省略某列或写 `DEFAULT` 就会使用默认值。显式写入 `NULL` 仍要通过非空检查。",
+      "改变默认值不会改动旧行。需要重置某行时，可以写 `UPDATE … SET priority = DEFAULT`。"
+    ],
+    "tip": "这里的 `created_at` 取当前事务的开始时间。后续更新任务时，这一列不会自动刷新。",
+    "setup": "",
+    "example": "DROP TABLE IF EXISTS tasks_example;\n\n-- 标题必填，优先级默认 3，取值范围为 1 到 5\nCREATE TABLE tasks_example (\n  id          integer PRIMARY KEY,\n  title       text NOT NULL,\n  done        boolean NOT NULL DEFAULT false,\n  priority    integer NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5),\n  due_at      timestamptz,\n  created_at  timestamptz NOT NULL DEFAULT current_timestamp\n);\n\n-- 第一行省略有默认值的列，第二行显式赋值\nINSERT INTO tasks_example (id, title) VALUES (1, 'Learn SQL');\nINSERT INTO tasks_example (id, title, done, priority, due_at)\nVALUES (2, 'Ship lesson', true, 1, current_timestamp + interval '1 day');\n\nSELECT * FROM tasks_example ORDER BY id;\n\n-- 分别修改、移除和恢复默认值，已写入的行保持原样\nALTER TABLE tasks_example ALTER COLUMN priority SET DEFAULT 1;\nALTER TABLE tasks_example ALTER COLUMN priority DROP DEFAULT;\nALTER TABLE tasks_example ALTER COLUMN priority SET DEFAULT 3;",
+    "tasks": [
+      {
+        "title": "遗漏任务标题",
+        "prompt": "在 `tasks_example` 中只填 `id = 3`，观察报错，找出哪一列缺少值。",
+        "hint": "写入 `INSERT INTO tasks_example (id) VALUES (3)`，观察 `title` 的非空约束。",
+        "solution": "INSERT INTO tasks_example (id) VALUES (3);",
+        "expected": "错误码 `23502` 对应非空约束。`title` 没有默认值，省略时得到 NULL，数据库拒绝写入。",
+        "errorCode": "23502"
+      },
+      {
+        "title": "测试优先级边界",
+        "prompt": "写入编号为 3、标题为 X、优先级为 9 的任务。观察报错并找到对应的检查条件。",
+        "hint": "`CHECK` 要求优先级在 1 到 5 之间。看到报错后可把 9 改成 5 再试。",
+        "solution": "INSERT INTO tasks_example (id, title, priority)\nVALUES (3, 'X', 9);",
+        "expected": "错误码 `23514` 表示违反检查约束。9 超出 1 到 5 的范围，改成 5 后就能成功写入。",
+        "errorCode": "23514"
+      }
+    ],
+    "file": "21-not-null-and-default.md",
+    "en": "NOT NULL and DEFAULT",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 22,
+    "title": "自增列与序列",
+    "intro": "给消息自动编号后，撤销一条消息会把编号还回去吗？用 `IDENTITY` 和传统的 `serial` 各建一张表，再观察背后的序列怎样分配编号。",
+    "points": [
+      "`GENERATED ALWAYS AS IDENTITY` 默认拒绝手工指定编号。`BY DEFAULT` 允许显式写入。",
+      "`nextval` 消耗一个新编号，`currval` 读取本次连接刚从该序列取得的值。",
+      "序列的取号进度独立于事务回滚。主键可以有空缺，按编号推算行数并不可靠。"
+    ],
+    "tip": "批量导入显式编号后，要检查序列进度。操作非空表时，可用 `setval` 将序列对齐到最大编号。",
+    "setup": "",
+    "example": "-- 用标准 IDENTITY 自动生成主键\nDROP TABLE IF EXISTS messages_example;\nCREATE TABLE messages_example (\n  id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  body text NOT NULL,\n  created_at timestamptz NOT NULL DEFAULT current_timestamp\n);\n\nINSERT INTO messages_example (body) VALUES ('first'), ('second'), ('third');\nSELECT id, body FROM messages_example ORDER BY id;\n\n-- 旧式 serial 也会创建序列\nDROP TABLE IF EXISTS legacy_example;\nCREATE TABLE legacy_example (\n  id   serial PRIMARY KEY,\n  name text NOT NULL\n);\n\nINSERT INTO legacy_example (name) VALUES ('a'), ('b');\nSELECT id, name FROM legacy_example ORDER BY id;\n\n-- 查看两个序列的当前状态\nSELECT sequencename, last_value, increment_by\nFROM pg_sequences\nWHERE sequencename IN ('messages_example_id_seq', 'legacy_example_id_seq');\n\n-- 取走下一个编号，再查本会话刚取的值\nSELECT nextval('messages_example_id_seq') AS next_id;\nSELECT currval('messages_example_id_seq') AS curr_id;\n\n-- 把旧式序列对齐到表中最大编号\nSELECT setval('legacy_example_id_seq',\n              (SELECT max(id) FROM legacy_example));",
+    "tasks": [
+      {
+        "title": "撤销一次插入",
+        "prompt": "新增两条消息，把第二次插入放在事务中并回滚。再追加一条消息，核对最后留下的编号。",
+        "hint": "每次插入都带上 `RETURNING id`。示例在三条消息之外还单独取走了编号 4。",
+        "solution": "INSERT INTO messages_example (body) VALUES ('keep') RETURNING id;\nBEGIN;\nINSERT INTO messages_example (body) VALUES ('undo') RETURNING id;\nROLLBACK;\nINSERT INTO messages_example (body) VALUES ('after') RETURNING id;\n\nSELECT id, body FROM messages_example ORDER BY id;",
+        "expected": "编号 5 和 7 保留，编号 6 对应的行被撤销。之前单独调用 `nextval` 也消耗了编号 4。"
+      },
+      {
+        "title": "重设起始编号",
+        "prompt": "把 `messages_example_id_seq` 设为 100，再插入一条消息，观察新编号。",
+        "hint": "`setval` 的第三个参数默认是 `true`，表示指定值已经用过。",
+        "solution": "SELECT setval('messages_example_id_seq', 100);\nINSERT INTO messages_example (body) VALUES ('new start')\nRETURNING id, body;",
+        "expected": "新编号为 101。试着把第三个参数设为 `false`，这次新编号会从 100 开始。"
+      }
+    ],
+    "file": "22-identity-and-sequences.md",
+    "en": "Identity Columns and Sequences",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 23,
+    "title": "模式与搜索路径",
+    "intro": "同一个数据库里，`app` 和 `public` 都可以有一张事件表。用全名读取特定的表，再调整 `search_path`，观察只写表名时 PostgreSQL 会找到哪一张。",
+    "points": [
+      "模式是数据库内的命名空间。用 `app.events_example` 明确指定表的位置。",
+      "省略模式名时，数据库沿 `search_path` 查找匹配的表。排在前面的同名表优先。",
+      "`SET` 改变当前连接的路径。需要持久默认值时，可在角色或数据库上设置 `search_path`。"
+    ],
+    "tip": "执行 `DROP SCHEMA … CASCADE` 前先检查依赖。它会连同模式下的对象一起删除，还可能影响其他模式中的依赖对象。",
+    "setup": "",
+    "example": "-- 创建 app 模式，在里面建事件表\nCREATE SCHEMA IF NOT EXISTS app;\n\nDROP TABLE IF EXISTS app.events_example;\nCREATE TABLE app.events_example (\n  id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  kind text NOT NULL,\n  at   timestamptz NOT NULL DEFAULT current_timestamp\n);\n\nINSERT INTO app.events_example (kind) VALUES ('login'), ('logout');\n\n-- 明确指定表所在的模式\nSELECT * FROM app.events_example ORDER BY id;\n\n-- 设置查找顺序，省去 app. 前缀\nSET search_path TO app, public;\nSELECT * FROM events_example ORDER BY id;\n\nSHOW search_path;\n\n-- 查看非系统模式下的表\nSELECT schemaname, tablename\nFROM pg_tables\nWHERE schemaname NOT IN ('pg_catalog', 'information_schema')\nORDER BY schemaname, tablename\nLIMIT 10;\n\n-- 本会话后续只在 public 中查找用户表\nSET search_path TO public;",
+    "tasks": [
+      {
+        "title": "检查可见表",
+        "prompt": "查看当前搜索路径，把 `app` 排在 `public` 前面。尝试用短表名读事件，再用 psql 列出 app 下的表。",
+        "hint": "用 `SHOW search_path` 检查搜索顺序。用 `\\dt app.*` 匹配这个模式下所有表。",
+        "solution": "SHOW search_path;\nSET search_path TO app, public;\nSELECT * FROM events_example ORDER BY id;\n\\dt app.*\n\nSELECT schemaname, tablename FROM pg_tables\nWHERE schemaname IN ('app', 'public')\nORDER BY schemaname, tablename;",
+        "expected": "省略模式名前缀后，仍然能读取 login 和 logout 两行。清单中可以看到 `app.events_example`。"
+      },
+      {
+        "title": "识别同名表",
+        "prompt": "分别在 `app`、`public` 中创建同名的 `labels` 表，各插入一条不同的记录。调换搜索路径后，比较两次查询。",
+        "hint": "建表时写清模式名，读取时仅写 `labels`，这样才能观察搜索路径的作用。",
+        "solution": "CREATE TABLE app.labels (origin text);\nCREATE TABLE public.labels (origin text);\nINSERT INTO app.labels VALUES ('app');\nINSERT INTO public.labels VALUES ('public');\n\nSET search_path TO app, public;\nSELECT * FROM labels;\nSET search_path TO public, app;\nSELECT * FROM labels;",
+        "expected": "先得到 app，再得到 public。两张表同时存在，未限定模式的查询只找到其中一张。"
+      },
+      {
+        "title": "删除练习模式",
+        "prompt": "在本课练习库中删除 `app` 模式及其事件表，然后验证模式是否存在。",
+        "hint": "模式中还有对象时需加 `CASCADE`。用 `to_regnamespace` 可以安全地查询已删除的模式。",
+        "solution": "DROP SCHEMA app CASCADE;\nSELECT to_regnamespace('app') AS app_schema,\n       to_regnamespace('public') AS public_schema;",
+        "expected": "`app_schema` 为 NULL，`public_schema` 仍为 public。事件表跟随 app 模式删除。"
+      }
+    ],
+    "file": "23-schemas.md",
+    "en": "Schemas and search_path",
+    "group": "定义数据 · DDL"
+  },
+  {
+    "id": 24,
+    "title": "用 INSERT 添加数据",
+    "intro": "从一张空的 `fruits` 表开始，先逐条写入水果，再一次写入多条。最后用 `generate_series` 生成编号和名字，让一个查询直接提供插入的数据。",
+    "points": [
+      "`INSERT INTO fruits (id, name)` 先列出目标列，后面的值按相同顺序一一对应。",
+      "在 `VALUES` 后用逗号分隔多组括号，可以在一条语句中批量写入多行。",
+      "`INSERT … SELECT` 把查询结果写进目标表。查询的输出列数和类型要与目标列匹配。"
+    ],
+    "tip": "在 psql 中看到 `INSERT 0 3` 时，最后的 3 表示写入了三行。重复执行时，只有唯一约束才能帮你挡住重复编号。",
+    "setup": "CREATE TABLE fruits (id integer, name text);",
+    "example": "-- 三次各写入一行\nINSERT INTO fruits (id, name) VALUES (1, 'apple');\nINSERT INTO fruits (id, name) VALUES (2, 'banana');\nINSERT INTO fruits (id, name) VALUES (3, 'cherry');\n\n-- 一次写入两行\nINSERT INTO fruits (id, name) VALUES\n  (4, 'date'),\n  (5, 'elderberry');\n\n-- 用查询生成三行，写入同一张表\nINSERT INTO fruits (id, name)\nSELECT n + 100, 'fruit_' || n\nFROM generate_series(1, 3) AS n;\n\n-- 核对插入后的总行数\nSELECT count(*) AS row_count FROM fruits;",
+    "tasks": [
+      {
+        "title": "添加无花果",
+        "prompt": "示例已写入八行。补上 `(6, 'fig')`，再执行一遍这次插入，查看编号 6 出现了几次。",
+        "hint": "示例表只定义了列类型。用 `WHERE id = 6` 和 `count(*)` 检查重复记录。",
+        "solution": "INSERT INTO fruits (id, name) VALUES (6, 'fig');\nSELECT count(*) AS after_first_insert FROM fruits;\nINSERT INTO fruits (id, name) VALUES (6, 'fig');\nSELECT id, name, count(*) AS copies\nFROM fruits WHERE id = 6\nGROUP BY id, name;",
+        "expected": "第一次插入后共有 9 行。再次写入后 fig 有两份。给 id 增加唯一约束后，第二次写入会被拒绝。"
+      },
+      {
+        "title": "从查询生成记录",
+        "prompt": "使用 `generate_series` 添加编号 200 到 205 的水果，名称依次为 gen_200 到 gen_205。",
+        "hint": "把数字列命名为 `n`，用 `||` 将字符串前缀与编号拼起来。",
+        "solution": "INSERT INTO fruits (id, name)\nSELECT n, 'gen_' || n\nFROM generate_series(200, 205) AS n\nRETURNING id, name;",
+        "expected": "得到 6 行。整数序列包含上下界，`INSERT` 把查询生成的每一行都写入了 fruits。"
+      }
+    ],
+    "file": "24-insert.md",
+    "en": "INSERT",
+    "group": "操作数据 · DML"
+  },
+  {
+    "id": 25,
+    "title": "用 UPSERT 处理冲突",
+    "intro": "记录访客时，第一次访问要创建记录，再次访问可选择忽略或累加次数。让唯一邮箱识别同一个人，再用 `ON CONFLICT` 指定碰到重复邮箱时的动作。",
+    "points": [
+      "`ON CONFLICT (email)` 依靠邮箱上的唯一索引或主键识别重复记录。",
+      "`DO NOTHING` 跳过冲突行。`DO UPDATE` 可同时使用表中的旧值和 `EXCLUDED` 中的待写入值。",
+      "`RETURNING` 只返回实际插入或更新的记录。因此跳过冲突时会得到空结果。"
+    ],
+    "tip": "用 `visits = visitors_example.visits + 1` 在同一条语句里递增已有计数，避免先读取再写回时覆盖别的连接的更新。",
+    "setup": "",
+    "example": "-- 用邮箱唯一标识访客\nDROP TABLE IF EXISTS visitors_example;\nCREATE TABLE visitors_example (\n  email      text PRIMARY KEY,\n  name       text NOT NULL,\n  visits     integer NOT NULL DEFAULT 1,\n  last_seen  timestamptz NOT NULL DEFAULT current_timestamp\n);\n\nINSERT INTO visitors_example (email, name) VALUES ('alice@example.com', 'Alice');\n\n-- 邮箱重复时跳过，姓名保持 Alice\nINSERT INTO visitors_example (email, name) VALUES ('alice@example.com', 'Alice2')\nON CONFLICT (email) DO NOTHING;\n\n-- 邮箱重复时把访问次数加一\nINSERT INTO visitors_example (email, name) VALUES ('alice@example.com', 'Alice')\nON CONFLICT (email) DO UPDATE\n  SET visits    = visitors_example.visits + 1,\n      last_seen = current_timestamp;\n\n-- EXCLUDED.name 表示准备写入的新名字\nINSERT INTO visitors_example (email, name) VALUES ('bob@example.com', 'Bob')\nON CONFLICT (email) DO UPDATE\n  SET name = EXCLUDED.name,\n      visits = visitors_example.visits + 1\nRETURNING *;\n\nSELECT * FROM visitors_example ORDER BY email;",
+    "tasks": [
+      {
+        "title": "两次跳过重复项",
+        "prompt": "对 Alice 的邮箱连续执行两次 `DO NOTHING`。每次加 `RETURNING *`，最后查看姓名与访问次数。",
+        "hint": "示例已给 Alice 记了 2 次访问，这次试着把待写入的名字改成 Alice2。",
+        "solution": "INSERT INTO visitors_example (email, name)\nVALUES ('alice@example.com', 'Alice2')\nON CONFLICT (email) DO NOTHING RETURNING *;\n\nINSERT INTO visitors_example (email, name)\nVALUES ('alice@example.com', 'Alice2')\nON CONFLICT (email) DO NOTHING RETURNING *;\n\nSELECT name, visits FROM visitors_example\nWHERE email = 'alice@example.com';",
+        "expected": "前两次都返回 0 行。最后一条查询显示姓名仍为 Alice，访问次数仍为 2。"
+      },
+      {
+        "title": "两次累加访问",
+        "prompt": "将冲突动作改成 `DO UPDATE`，让 Alice 的访问次数连加两次，并查看每次返回的整行。",
+        "hint": "用 `visitors_example.visits` 读取当前计数，顺便将 `last_seen` 更新到当前时间。",
+        "solution": "INSERT INTO visitors_example (email, name)\nVALUES ('alice@example.com', 'Alice')\nON CONFLICT (email) DO UPDATE\nSET visits = visitors_example.visits + 1,\n    last_seen = current_timestamp\nRETURNING *;\n\nINSERT INTO visitors_example (email, name)\nVALUES ('alice@example.com', 'Alice')\nON CONFLICT (email) DO UPDATE\nSET visits = visitors_example.visits + 1,\n    last_seen = current_timestamp\nRETURNING *;",
+        "expected": "每次返回一行，访问次数从 2 变为 3，再变为 4。邮箱相同，始终只有一条 Alice 的记录。"
+      }
+    ],
+    "file": "25-upsert.md",
+    "en": "UPSERT (ON CONFLICT)",
+    "group": "操作数据 · DML"
+  },
+  {
+    "id": 26,
+    "title": "用 UPDATE 修改数据",
+    "intro": "水果表里有几个名字需要修改。先用编号定位一行，再通过另一张表批量替换名称。最后在事务中尝试全表更新，看看撤销后哪些值会保留。",
+    "points": [
+      "`SET` 指定新值，可以引用当前行的旧值。多个列赋值之间用逗号隔开。",
+      "`WHERE` 决定更新范围。省略条件会更新所有行，执行前可用相同条件查一次。",
+      "用 `UPDATE … FROM` 从另一张表取新值时，要确保每个目标行最多只匹配一个来源行。"
+    ],
+    "tip": "即使执行 `SET name = name`，匹配的记录也会被更新。需要跳过相同值时可以用 `IS DISTINCT FROM` 判断。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 给编号 1 的水果改名\nUPDATE fruits SET name = 'apricot' WHERE id = 1;\n\n-- 再改编号 2\nUPDATE fruits SET name = 'blueberry' WHERE id = 2;\n\n-- 从另一张表查找对应的新名称\nDROP TABLE IF EXISTS price_changes_example;\nCREATE TABLE price_changes_example (id integer, new_name text);\nINSERT INTO price_changes_example VALUES (3, 'chestnut'), (4, 'damson');\n\nUPDATE fruits AS f\nSET    name = pc.new_name\nFROM   price_changes_example pc\nWHERE  f.id = pc.id;\n\nDROP TABLE price_changes_example;\n\n-- 即使值不变，命中的行也会返回\nUPDATE fruits\nSET    name = name\nWHERE  id = 5\nRETURNING id, name;\n\nSELECT * FROM fruits ORDER BY id LIMIT 5;",
+    "tasks": [
+      {
+        "title": "改名并检查结果",
+        "prompt": "先把编号 1 的水果改名为 plum，再给编号 1、2 的水果名加上感叹号，返回改动后的每一行。",
+        "hint": "用 `BETWEEN 1 AND 2` 选中两端，再用 `name || '!'` 拼接。",
+        "solution": "UPDATE fruits SET name = 'plum' WHERE id = 1;\nUPDATE fruits\nSET name = name || '!'\nWHERE id BETWEEN 1 AND 2\nRETURNING *;",
+        "expected": "编号 1 和 2 的新名称分别为 plum! 与 blueberry!，其余行保持原值。"
+      },
+      {
+        "title": "撤销全表更新",
+        "prompt": "在事务中把所有水果名改成 X，查看结果，再回滚并重新读取。",
+        "hint": "把两次 `SELECT` 分别放在 `ROLLBACK` 前后，按编号排序便于对照。",
+        "solution": "BEGIN;\nUPDATE fruits SET name = 'X';\nSELECT * FROM fruits ORDER BY id;\nROLLBACK;\nSELECT * FROM fruits ORDER BY id;",
+        "expected": "第一次读取时 8 个名称都变成 X。回滚后，示例更新过的 apricot、blueberry 等名称全部恢复。"
+      }
+    ],
+    "file": "26-update.md",
+    "en": "UPDATE",
+    "group": "操作数据 · DML"
+  },
+  {
+    "id": 27,
+    "title": "用 DELETE 删除数据",
+    "intro": "在水果表副本上练习按条件删除，再让另一张表指定待删编号。通过对照删除前后的行数，分清 `DELETE`、`TRUNCATE` 和事务回滚各自的作用。",
+    "points": [
+      "`DELETE FROM … WHERE` 只删除命中条件的记录。省略条件时会删除全表的行。",
+      "`DELETE … USING` 可以关联另一张表作为筛选依据，`RETURNING` 返回被删除的旧行。",
+      "`TRUNCATE` 一次清空整张表，保留表结构，在 PostgreSQL 中也能随事务一起回滚。"
+    ],
+    "tip": "删除前先用相同条件查一次行数。有级联外键时，父表上的一次删除还可能连带删除子表记录。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES\n  (1, 'apricot'), (2, 'blueberry'), (3, 'chestnut'), (4, 'damson'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 用副本做删除实验，保留原表\nDROP TABLE IF EXISTS to_delete;\nCREATE TABLE to_delete AS SELECT * FROM fruits;\n\n-- 按编号删除一行\nDELETE FROM to_delete WHERE id = 1;\n\n-- 按名称列表删除\nDELETE FROM to_delete WHERE name IN ('chestnut', 'damson');\n\n-- 返回刚删除的数据\nDELETE FROM to_delete WHERE id = 5 RETURNING id, name;\n\n-- 用另一张表指定待删除的编号\nDROP TABLE IF EXISTS keep;\nCREATE TABLE keep (id integer);\nINSERT INTO keep SELECT id FROM to_delete ORDER BY id LIMIT 1;\n\nDELETE FROM to_delete AS d USING keep k WHERE d.id = k.id;\n\nSELECT * FROM to_delete ORDER BY id;\n\nDROP TABLE to_delete;\nDROP TABLE keep;",
+    "tasks": [
+      {
+        "title": "删除一行临时数据",
+        "prompt": "建一个临时表，插入一行后按编号删除，返回删除前的数据并核对剩余行数。",
+        "hint": "先用 `CREATE TEMP TABLE` 建表，再用 `DELETE … RETURNING *` 取回旧值。",
+        "solution": "CREATE TEMP TABLE scratch (id integer, name text);\nINSERT INTO scratch VALUES (1, 'fig');\nDELETE FROM scratch WHERE id = 1 RETURNING *;\nSELECT count(*) AS remaining FROM scratch;",
+        "expected": "删除返回编号 1 和名称 fig，之后表内行数为 0。临时表在本次连接内仍可继续使用。"
+      },
+      {
+        "title": "恢复被删的水果",
+        "prompt": "在事务中删除 `fruits` 的所有记录，查看行数。回滚后再统计一次。",
+        "hint": "保持 `DELETE` 在 `BEGIN` 和 `ROLLBACK` 之间。",
+        "solution": "BEGIN;\nDELETE FROM fruits;\nSELECT count(*) AS inside_tx FROM fruits;\nROLLBACK;\nSELECT count(*) AS after_rollback FROM fruits;",
+        "expected": "事务内看到 0 行。回滚后又是 8 行，示例操作的是副本，原表仍然完整。"
+      },
+      {
+        "title": "清空临时表",
+        "prompt": "把水果复制到临时表，用 `TRUNCATE` 清空，再检查临时表和原表各有多少行。",
+        "hint": "用 `CREATE TEMP TABLE … AS SELECT` 一次创建表并复制数据。",
+        "solution": "CREATE TEMP TABLE stage AS SELECT * FROM fruits;\nTRUNCATE stage;\nSELECT (SELECT count(*) FROM stage) AS stage_rows,\n       (SELECT count(*) FROM fruits) AS fruit_rows;",
+        "expected": "临时表有 0 行，原表仍有 8 行。`TRUNCATE` 保留了临时表定义，所以还能查询它。"
+      }
+    ],
+    "file": "27-delete.md",
+    "en": "DELETE",
+    "group": "操作数据 · DML"
+  },
+  {
+    "id": 28,
+    "title": "用 RETURNING 取回结果",
+    "intro": "写一条日志后，怎样知道数据库给了它哪个编号？给写入语句加上 `RETURNING`，就能直接拿到受影响的行，还可以把删掉的日志送进归档表。",
+    "points": [
+      "`INSERT … RETURNING id` 能取回自动生成的主键，批量插入时也会为每行返回编号。",
+      "`UPDATE` 默认返回更新后的内容，`DELETE` 返回删除前的内容。可指定列名或使用 `*`。",
+      "把带有 `RETURNING` 的删除语句放进 `WITH`，后续插入语句就能读取这些行并完成归档。"
+    ],
+    "tip": "示例把 1、2 号日志移入了归档表，又删除了 3 号日志。每道练习都会补充新日志，序列会从 4 继续编号。",
+    "setup": "",
+    "example": "DROP TABLE IF EXISTS logs_example;\nCREATE TABLE logs_example (\n  id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  msg  text NOT NULL,\n  at   timestamptz NOT NULL DEFAULT current_timestamp\n);\n\n-- 同时取得数据库生成的编号和时间\nINSERT INTO logs_example (msg) VALUES ('first') RETURNING id, msg, at;\nINSERT INTO logs_example (msg) VALUES ('second'), ('third') RETURNING id;\n\n-- 更新后返回新内容\nUPDATE logs_example\nSET    msg = msg || ' (updated)'\nWHERE  id = 1\nRETURNING id, msg;\n\n-- 删除时返回删除前的记录\nDELETE FROM logs_example\nWHERE  id = 3\nRETURNING *;\n\n-- 用删除返回的行写入归档表\nDROP TABLE IF EXISTS log_archive;\nCREATE TABLE log_archive (id bigint PRIMARY KEY, msg text, archived_at timestamptz DEFAULT current_timestamp);\n\nWITH moved AS (\n  DELETE FROM logs_example\n  WHERE id <= 2\n  RETURNING id, msg\n)\nINSERT INTO log_archive (id, msg)\nSELECT id, msg FROM moved\nRETURNING id;",
+    "tasks": [
+      {
+        "title": "一次取回三个编号",
+        "prompt": "用一条 `INSERT` 写入 red、green、blue 三条消息，并且只取回新编号。",
+        "hint": "在 `VALUES` 列表后加 `RETURNING id`。",
+        "solution": "INSERT INTO logs_example (msg) VALUES ('red'), ('green'), ('blue')\nRETURNING id;",
+        "expected": "一次得到 4、5、6 三个编号。旧行已经移走，序列仍会继续递增。"
+      },
+      {
+        "title": "值没变也会更新吗",
+        "prompt": "先写入三条日志，再将所有正编号消息的 `msg` 赋为它自身，返回编号和消息。",
+        "hint": "使用 `SET msg = msg`，检查 `RETURNING` 产生的行数。",
+        "solution": "INSERT INTO logs_example (msg) VALUES ('red'), ('green'), ('blue');\nUPDATE logs_example SET msg = msg\nWHERE id > 0\nRETURNING id, msg;",
+        "expected": "返回三行。即使内容没有变化，满足 `WHERE` 条件的每一行仍执行了更新。"
+      },
+      {
+        "title": "把日志移入归档表",
+        "prompt": "先添加三条新日志，再将它们从 `logs_example` 移到 `log_archive`，核对两个表的记录。",
+        "hint": "在 CTE 中用 `DELETE … RETURNING id, msg`，再用 `INSERT … SELECT` 接收这些行。",
+        "solution": "INSERT INTO logs_example (msg) VALUES ('red'), ('green'), ('blue');\nWITH moved AS (\n  DELETE FROM logs_example\n  WHERE id > 0\n  RETURNING id, msg\n)\nINSERT INTO log_archive (id, msg)\nSELECT id, msg FROM moved\nRETURNING id;\n\nSELECT count(*) AS remaining FROM logs_example;\nSELECT id, msg FROM log_archive ORDER BY id;",
+        "expected": "原表剩 0 行，归档表共 5 行。原有 1、2 号记录，加上刚转入的 4、5、6 号。"
+      }
+    ],
+    "file": "28-returning.md",
+    "en": "RETURNING",
+    "group": "操作数据 · DML"
+  },
+  {
+    "id": 29,
+    "title": "内连接与左连接",
+    "intro": "Alice 有两笔订单，Bob 和 Carol 还没下单，还有一笔订单找不到对应客户。试着把两张表连起来，观察不同写法会保留哪些客户和订单。",
+    "points": [
+      "`INNER JOIN` 只输出符合 `ON` 条件的配对。一位客户有两笔订单，就会出现两行。",
+      "`LEFT JOIN` 保留每一位左表客户。没有匹配订单时，右表的列用 `NULL` 填充。",
+      "连接键同名时可用 `USING` 写等值连接，结果中同名的连接键会合并为一列。"
+    ],
+    "tip": "客户表的 `id` 是客户编号，订单表的 `id` 是订单编号。这里要让 `c.id` 与 `o.customer_id` 匹配。",
+    "setup": "",
+    "example": "-- Alice 有两笔订单，订单 3 的客户编号暂时找不到匹配\nDROP TABLE IF EXISTS orders_example;\nDROP TABLE IF EXISTS customers_example;\n\nCREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);\n\n-- 内连接保留匹配的客户和订单\nSELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nINNER JOIN orders_example o ON o.customer_id = c.id\nORDER BY o.id;\n\n-- 左连接保留所有客户\nSELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nORDER BY c.id, o.id;\n\n-- 在 ON 中筛选订单，保留每位客户\nSELECT c.name, o.id, o.total\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id AND o.total > 40\nORDER BY c.id;\n\n-- 在 WHERE 中筛选结果，未匹配的客户也被过滤\nSELECT c.name, o.id, o.total\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nWHERE o.total > 40\nORDER BY c.id;",
+    "tasks": [
+      {
+        "title": "让所有客户出现",
+        "prompt": "先用内连接列出客户及其订单，再改用左连接，检查 Carol 的订单列。",
+        "hint": "客户表放在左边，两次查询使用相同的 `ON` 条件。",
+        "solution": "SELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nINNER JOIN orders_example o ON o.customer_id = c.id\nORDER BY c.id, o.id;\n\nSELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nORDER BY c.id, o.id;",
+        "expected": "内连接只显示 Alice 的两笔订单。左连接共 4 行，Bob、Carol 的订单编号和金额都为 NULL。"
+      },
+      {
+        "title": "筛选条件放哪里",
+        "prompt": "保留大于 40 的订单，把条件分别放入 `ON` 和 `WHERE`，观察没有订单的客户。",
+        "hint": "在 `ON` 后加 `AND o.total > 40` 只影响匹配，在 `WHERE` 中则检查连接后的行。",
+        "solution": "SELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id AND o.total > 40\nORDER BY c.id;\n\nSELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nWHERE o.total > 40\nORDER BY c.id;",
+        "expected": "第一种返回三位客户，第二种只留下金额为 50 的 Alice。补出的 NULL 不满足 `> 40`。"
+      },
+      {
+        "title": "对齐连接键",
+        "prompt": "把客户表的 `id` 起别名为 `customer_id`，再用 `USING (customer_id)` 连接订单表。",
+        "hint": "先把重命名后的客户查询放进括号，给它起别名 `c`。",
+        "solution": "SELECT customer_id, c.name, o.id AS order_id, o.total\nFROM (SELECT id AS customer_id, name FROM customers_example) c\nJOIN orders_example o USING (customer_id)\nORDER BY o.id;",
+        "expected": "返回 Alice 的两笔订单，合并后的 `customer_id` 都是 1。直接用 `USING (id)` 会错误地比较客户编号和订单编号。"
+      }
+    ],
+    "file": "29-inner-and-left-join.md",
+    "en": "INNER and LEFT JOIN",
+    "group": "连接与集合"
+  },
+  {
+    "id": 30,
+    "title": "右连接与全连接",
+    "intro": "对账时，既要找出尚未下单的客户，也要找出查不到客户的订单。试着从订单一侧保留全部记录，再用一次全连接把两种缺失都列出来。",
+    "points": [
+      "`RIGHT JOIN` 保留右表的每一行。交换两张表的位置后，改用 `LEFT JOIN` 能得到相同的配对。",
+      "`FULL OUTER JOIN` 会保留双方所有未匹配行，另一侧缺失的列以 `NULL` 表示。",
+      "用两侧主键的 `IS NULL` 判断哪边缺失，再用 `NULLS LAST` 让缺失值排在末尾。"
+    ],
+    "tip": "判断有无匹配时，要检查原表中保证非空的列。普通业务字段本身可能为空，容易把已匹配的行也算进去。",
+    "setup": "CREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 客户与订单已提前准备好\n\n-- 右连接保留所有订单\nSELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nRIGHT JOIN orders_example o ON o.customer_id = c.id\nORDER BY o.id;\n\n-- 全连接同时保留未匹配的客户和订单\nSELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nFULL OUTER JOIN orders_example o ON o.customer_id = c.id\nORDER BY c.id NULLS LAST, o.id NULLS LAST;\n\n-- 找出没有订单的客户\nSELECT c.id, c.name\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nWHERE o.id IS NULL;\n\n-- 找出缺少客户记录的订单\nSELECT o.id, o.customer_id\nFROM customers_example c\nRIGHT JOIN orders_example o ON o.customer_id = c.id\nWHERE c.id IS NULL;",
+    "tasks": [
+      {
+        "title": "列出对账差异",
+        "prompt": "对客户和订单做全连接，只留下无订单的客户以及无对应客户的订单。",
+        "hint": "在 `WHERE` 中用 `OR` 连接两个主键为空的判断。",
+        "solution": "SELECT c.id AS customer_id, c.name, o.id AS order_id, o.customer_id AS billed_to\nFROM customers_example c\nFULL JOIN orders_example o ON o.customer_id = c.id\nWHERE c.id IS NULL OR o.id IS NULL\nORDER BY c.id NULLS LAST, o.id;",
+        "expected": "得到 3 行。Bob、Carol 没有订单，订单 3 引用了不存在的客户 99。"
+      },
+      {
+        "title": "交换连接方向",
+        "prompt": "把保留所有订单的右连接改成左连接，两次都按订单编号排序来验证结果。",
+        "hint": "第二次从 `orders_example` 开始，确保 `SELECT` 列表与匹配条件保持一致。",
+        "solution": "SELECT c.name, o.id AS order_id, o.total\nFROM customers_example c\nRIGHT JOIN orders_example o ON o.customer_id = c.id\nORDER BY o.id;\n\nSELECT c.name, o.id AS order_id, o.total\nFROM orders_example o\nLEFT JOIN customers_example c ON o.customer_id = c.id\nORDER BY o.id;",
+        "expected": "两次都得到三笔订单。前两笔属于 Alice，订单 3 的客户名为 NULL。"
+      }
+    ],
+    "file": "30-right-and-full-join.md",
+    "en": "RIGHT and FULL JOIN",
+    "group": "连接与集合"
+  },
+  {
+    "id": 31,
+    "title": "自连接与上下级关系",
+    "intro": "员工和主管都在同一张员工表中。用两个别名分别代表员工和直属上级，就能读出汇报关系。再沿着每个人的上级编号，一层层追溯到负责人。",
+    "points": [
+      "自连接给同一张表取两个别名。用 `e.manager_id = m.id` 关联员工和直属上级。",
+      "最上层的员工没有上级。用 `LEFT JOIN` 可以把这名员工保留在结果中。",
+      "递归查询用一行作为起点，再重复关联上级，直到没有新的上级记录可加入。"
+    ],
+    "tip": "统计下属人数时要数 `count(e.id)`。左连接会为没有下属的人补一行，`count(*)` 会把这一行也算进去。",
+    "setup": "",
+    "example": "DROP TABLE IF EXISTS employees_example;\nCREATE TABLE employees_example (\n  id         integer PRIMARY KEY,\n  name       text NOT NULL,\n  manager_id integer REFERENCES employees_example(id)\n);\n\nINSERT INTO employees_example VALUES\n  (1, 'Alice',  NULL),\n  (2, 'Bob',    1),\n  (3, 'Carol',  1),\n  (4, 'Dave',   2),\n  (5, 'Eve',    2);\n\n-- 为员工找到直属上级\nSELECT e.name AS employee, m.name AS manager\nFROM employees_example e\nLEFT JOIN employees_example m ON e.manager_id = m.id\nORDER BY e.id;\n\n-- 按主管统计直属下属人数\nSELECT m.name AS manager, count(e.id) AS direct_reports\nFROM employees_example m\nLEFT JOIN employees_example e ON e.manager_id = m.id\nGROUP BY m.id, m.name\nORDER BY m.id;\n\n-- 从 Dave 开始逐级向上查找\nWITH RECURSIVE chain AS (\n  SELECT id, name, manager_id, 1 AS depth\n  FROM employees_example\n  WHERE id = 4\n  UNION ALL\n  SELECT e.id, e.name, e.manager_id, c.depth + 1\n  FROM employees_example e\n  JOIN chain c ON e.id = c.manager_id\n)\nSELECT * FROM chain ORDER BY depth;",
+    "tasks": [
+      {
+        "title": "增加一名直属下属",
+        "prompt": "新增第六名员工 Frank，让他向 Carol 汇报。重新统计每位员工的直属下属人数。",
+        "hint": "Carol 的编号是 3。将所有员工视为潜在主管，用左连接寻找下属。",
+        "solution": "INSERT INTO employees_example (id, name, manager_id)\nVALUES (6, 'Frank', 3);\n\nSELECT m.name AS manager, count(e.id) AS direct_reports\nFROM employees_example m\nLEFT JOIN employees_example e ON e.manager_id = m.id\nGROUP BY m.id, m.name\nORDER BY m.id;",
+        "expected": "Carol 从 0 名直属下属变成 1 名。Alice 和 Bob 仍各有 2 名，Frank 暂无下属。"
+      },
+      {
+        "title": "追溯 Eve 的上级",
+        "prompt": "把示例递归查询的起点由 Dave 改成 Eve，按层级列出每一位上级。",
+        "hint": "把起始查询中的 `id = 4` 改为 `id = 5`，每次将当前行的 `manager_id` 匹配到上一级的 `id`。",
+        "solution": "WITH RECURSIVE chain AS (\n  SELECT id, name, manager_id, 1 AS depth\n  FROM employees_example WHERE id = 5\n  UNION ALL\n  SELECT e.id, e.name, e.manager_id, c.depth + 1\n  FROM employees_example e\n  JOIN chain c ON e.id = c.manager_id\n)\nSELECT depth, name, manager_id FROM chain ORDER BY depth;",
+        "expected": "依次得到 Eve、Bob、Alice。Dave 和 Eve 都向 Bob 汇报，所以只有第一层发生变化。"
+      }
+    ],
+    "file": "31-self-join.md",
+    "en": "Self-Join",
+    "group": "连接与集合"
+  },
+  {
+    "id": 32,
+    "title": "并集、交集与差集",
+    "intro": "两次筛选得到的水果编号有一部分重叠。把两个查询上下合并，分别找出所有编号、重复出现的编号，以及仅出现在第一次筛选里的编号。",
+    "points": [
+      "`UNION` 对合并结果按整行去重。`UNION ALL` 保留全部记录，包括重复行。",
+      "`INTERSECT` 取双方共有的行。`EXCEPT` 从左侧结果中去掉右侧出现过的行。",
+      "两边的列数要相同，对应类型要兼容。合并后的列名取自第一个查询，末尾可以统一排序。"
+    ],
+    "tip": "混用多个集合运算时，`INTERSECT` 的优先级更高。用括号明确先算哪一组，结果更容易核对。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 比较并集的去重与保留重复两种写法\nSELECT 1 AS n UNION SELECT 2 UNION SELECT 1;\nSELECT 1 AS n UNION ALL SELECT 1 UNION ALL SELECT 2;\n\n-- 交集要求编号同时出现在两边\nSELECT id FROM fruits WHERE id <= 3\nINTERSECT\nSELECT id FROM fruits WHERE id >= 2;\n\n-- 差集从左侧去掉右侧存在的编号\nSELECT id FROM fruits WHERE id <= 4\nEXCEPT\nSELECT id FROM fruits WHERE id >= 3;\n\n-- 括号可以明确各个子查询的范围\n(SELECT id FROM fruits WHERE id < 5)\nUNION\n(SELECT id FROM fruits WHERE id > 100);\n\n-- 使用第一段的列别名为合并结果排序\nSELECT id AS n FROM fruits WHERE id < 3\nUNION\nSELECT id     FROM fruits WHERE id > 100\nORDER BY n;",
+    "tasks": [
+      {
+        "title": "比较两种并集",
+        "prompt": "先取编号不大于 3 的水果，再取编号在 2 到 5 之间的水果。用 `UNION` 和 `UNION ALL` 分别合并，比较行数。",
+        "hint": "两个查询都只返回 `id`，在合并结果最后按编号排序。",
+        "solution": "SELECT id FROM fruits WHERE id <= 3\nUNION\nSELECT id FROM fruits WHERE id BETWEEN 2 AND 5\nORDER BY id;\n\nSELECT id FROM fruits WHERE id <= 3\nUNION ALL\nSELECT id FROM fruits WHERE id BETWEEN 2 AND 5\nORDER BY id;",
+        "expected": "去重后共有 5 行，保留重复时共有 7 行。编号 2、3 分别出现了两次。"
+      },
+      {
+        "title": "交集和差集",
+        "prompt": "沿用编号不大于 3 与编号在 2 到 5 之间的两个范围，先找两边共有的编号，再找仅在第一个范围中的编号。",
+        "hint": "分别使用 `INTERSECT` 与 `EXCEPT`，注意差集的左右顺序。",
+        "solution": "SELECT id FROM fruits WHERE id <= 3\nINTERSECT\nSELECT id FROM fruits WHERE id BETWEEN 2 AND 5\nORDER BY id;\n\nSELECT id FROM fruits WHERE id <= 3\nEXCEPT\nSELECT id FROM fruits WHERE id BETWEEN 2 AND 5\nORDER BY id;",
+        "expected": "交集为 2、3，左侧独有的编号为 1。交换差集两边后会得到 4、5。"
+      }
+    ],
+    "file": "32-union-intersect-except.md",
+    "en": "UNION, INTERSECT, EXCEPT",
+    "group": "连接与集合"
+  },
+  {
+    "id": 33,
+    "title": "计数、求和与平均值",
+    "intro": "水果表里有多少行、多少个不同名称？如果只给一部分水果标价，平均价会按多少行计算？用几种不同的聚合函数，看看空值怎样影响统计结果。",
+    "points": [
+      "`count(*)` 计算所有行，`count(name)` 忽略空值，`count(DISTINCT name)` 计算不同的非空名称。",
+      "`sum`、`avg`、`min`、`max` 都跳过空值。没有非空输入时，这些函数返回 `NULL`。",
+      "`FILTER` 只限制它所修饰的聚合函数，因此一条查询可以同时计算多个不同范围的统计量。"
+    ],
+    "tip": "用 `string_agg` 或 `array_agg` 拼接多行时，排序条件应放在函数括号里，以确定每个元素的位置。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 比较总行数、非空值数与不同名称数\nSELECT count(*) AS total_rows FROM fruits;\nSELECT count(name) AS non_null_names FROM fruits;\nSELECT count(DISTINCT name) AS unique_names FROM fruits;\n\n-- 求和、平均值与四舍五入\nSELECT sum(id) AS sum_id, avg(id) AS avg_id, round(avg(id), 2) AS avg_round\nFROM fruits;\n\n-- 按排序规则取首尾名称\nSELECT min(name) AS min_name, max(name) AS max_name FROM fruits;\n\n-- 按编号顺序拼成字符串和数组\nSELECT string_agg(name, ', ' ORDER BY id) AS names_csv,\n       array_agg(name ORDER BY id)         AS names_arr\nFROM fruits;\n\n-- 分别统计不同范围的行\nSELECT count(*) AS total,\n       count(*) FILTER (WHERE id <= 3) AS low,\n       count(*) FILTER (WHERE id > 3)  AS high,\n       sum(id)  FILTER (WHERE id > 3)  AS high_sum\nFROM fruits;",
+    "tasks": [
+      {
+        "title": "只统计有价格的行",
+        "prompt": "给 `fruits` 新增两位小数的价格列，给前三种水果定价为 2、4、6，再求总价、均价和最高、最低价。",
+        "hint": "用 `UPDATE … SET price = id * 2 WHERE id <= 3`，再同时查看 `count(*)` 和 `count(price)`。",
+        "solution": "ALTER TABLE fruits ADD COLUMN price numeric(10,2);\nUPDATE fruits SET price = id * 2 WHERE id <= 3;\n\nSELECT count(*) AS rows, count(price) AS priced,\n       sum(price), avg(price), min(price), max(price)\nFROM fruits;",
+        "expected": "共 8 行，只有 3 行有价格。总价为 12，均价为 4，最低价为 2，最高价为 6。"
+      },
+      {
+        "title": "倒序拼接名称",
+        "prompt": "按水果编号从大到小把所有名称连成一个字符串，名称之间用逗号和空格分隔。",
+        "hint": "把 `ORDER BY id DESC` 写在 `string_agg` 的分隔符后面。",
+        "solution": "SELECT string_agg(name, ', ' ORDER BY id DESC) AS names\nFROM fruits;",
+        "expected": "结果为一行字符串，开头是 fruit_3、fruit_2、fruit_1，最后是 apple。"
+      }
+    ],
+    "file": "33-count-sum-avg.md",
+    "en": "COUNT, SUM, AVG",
+    "group": "聚合与分组"
+  },
+  {
+    "id": 34,
+    "title": "用 GROUP BY 分组",
+    "intro": "把订单按客户编号分组，就能分别计算每位客户的订单数、总金额和均价。再把水果名称的首字母作为分组依据，看看表达式怎样决定每组包含哪些行。",
+    "points": [
+      "`GROUP BY` 让相同分组键的行进入同一组，每组分别执行聚合并输出一行。",
+      "查询里没有聚合的列通常要出现在分组键中。如果已按主键分组，也可读取该表的其他列。",
+      "`GROUPING SETS` 可指定多套分组方式，`ROLLUP` 可逐级汇总，`CUBE` 则枚举所有维度组合。"
+    ],
+    "tip": "临时查询可以用 `GROUP BY 1` 指向第一列。长期使用的查询写出列名或表达式，调整输出顺序时更稳妥。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');\n\nCREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 按客户编号汇总金额和订单数\nSELECT customer_id,\n       count(*)             AS order_count,\n       sum(total)           AS total_spent,\n       avg(total)::numeric(10,2) AS avg_order\nFROM orders_example\nGROUP BY customer_id\nORDER BY customer_id;\n\n-- 用名称首字母分组\nSELECT substring(name, 1, 1) AS letter, count(*) AS cnt\nFROM fruits\nGROUP BY substring(name, 1, 1)\nORDER BY letter;\n\n-- 统计每个模式下的表数量\nSELECT schemaname, count(*) AS table_count\nFROM pg_tables\nGROUP BY schemaname\nORDER BY table_count DESC\nLIMIT 5;\n\n-- 同时计算客户小计和总计\nSELECT customer_id, count(*) AS orders, sum(total) AS spent\nFROM orders_example\nGROUP BY GROUPING SETS ((customer_id), ())\nORDER BY customer_id NULLS LAST;\n\n-- ROLLUP 自动产生更高层级的小计\nSELECT customer_id, sum(total) AS spent\nFROM orders_example\nGROUP BY ROLLUP (customer_id);",
+    "tasks": [
+      {
+        "title": "按首字母计数",
+        "prompt": "提取每个水果名的第一个字符并统计行数。先写完整分组表达式，再改为 `GROUP BY 1`。",
+        "hint": "用 `substring(name, 1, 1)` 取首字符，把它放在输出的第一列。",
+        "solution": "SELECT substring(name, 1, 1) AS letter, count(*) AS cnt\nFROM fruits\nGROUP BY substring(name, 1, 1)\nORDER BY letter;\n\nSELECT substring(name, 1, 1) AS letter, count(*) AS cnt\nFROM fruits\nGROUP BY 1\nORDER BY letter;",
+        "expected": "两次都得到 a 到 f 共 6 组。三个生成的名称都以 f 开头，因此 f 组有 3 行，其余各 1 行。"
+      },
+      {
+        "title": "筛出重复首字母",
+        "prompt": "只保留包含多个水果名称的首字母分组。",
+        "hint": "在 `GROUP BY` 后加上 `HAVING count(*) > 1`，最后再排序。",
+        "solution": "SELECT substring(name, 1, 1) AS letter, count(*) AS cnt\nFROM fruits\nGROUP BY 1\nHAVING count(*) > 1\nORDER BY letter;",
+        "expected": "只剩 f 组，共 3 行。`HAVING` 检查每组的计数，过滤掉了其余 5 组。"
+      }
+    ],
+    "file": "34-group-by.md",
+    "en": "GROUP BY",
+    "group": "聚合与分组"
+  },
+  {
+    "id": 35,
+    "title": "用 HAVING 筛选分组",
+    "intro": "“只看超过 20 元的订单”和“只看累计消费超过 30 元的客户”都涉及金额。前一句检查单笔订单，后一句要先按客户汇总，筛选的位置决定了统计口径。",
+    "points": [
+      "`WHERE` 在分组前判断每一行。未通过的行不会计入后续的总额或订单数。",
+      "`HAVING` 在分组后检查各组，可以使用 `sum(total)`、`count(*)` 等聚合结果。",
+      "同一条查询可先用 `WHERE` 限制参与汇总的订单，再用 `HAVING` 选择满足条件的客户组。"
+    ],
+    "tip": "如果要找消费最高的三组，可以在分组后用 `ORDER BY sum(total) DESC LIMIT 3`。按分组的汇总值筛选时，可以用 `HAVING`。",
+    "setup": "CREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 只看累计金额超过 30 的组\nSELECT customer_id, count(*) AS order_count, sum(total) AS total_spent\nFROM orders_example\nGROUP BY customer_id\nHAVING sum(total) > 30\nORDER BY customer_id;\n\n-- 同时检查订单数和消费额\nSELECT customer_id, count(*) AS order_count, sum(total) AS total_spent\nFROM orders_example\nGROUP BY customer_id\nHAVING count(*) >= 1 AND sum(total) > 30;\n\n-- 先筛订单，再筛客户组\nSELECT customer_id, count(*) AS order_count\nFROM orders_example\nWHERE total > 20\nGROUP BY customer_id\nHAVING count(*) >= 1;\n\n-- 仅依赖分组键的条件通常可以放到 WHERE\nSELECT customer_id\nFROM orders_example\nGROUP BY customer_id\nHAVING customer_id > 50;",
+    "tasks": [
+      {
+        "title": "按总额设上限",
+        "prompt": "按客户编号统计订单数和总额，只保留总额低于 50 的组。与示例中的总额超过 30 比较。",
+        "hint": "条件针对分组后的 `sum(total)`，要写在 `GROUP BY` 后。",
+        "solution": "SELECT customer_id, count(*) AS order_count, sum(total) AS total_spent\nFROM orders_example\nGROUP BY customer_id\nHAVING sum(total) < 50\nORDER BY customer_id;",
+        "expected": "只剩客户编号 99 的一笔订单，总额为 10。客户 1 合计为 80，被过滤掉了。"
+      },
+      {
+        "title": "先筛订单再统计",
+        "prompt": "先按客户汇总全部订单，再只让单笔金额大于 20 的订单进入分组，比较每组的订单数。",
+        "hint": "第二条查询在 `GROUP BY` 前加入 `WHERE total > 20`，无需使用 `HAVING`。",
+        "solution": "SELECT customer_id, count(*) AS order_count, sum(total) AS total_spent\nFROM orders_example\nGROUP BY customer_id\nORDER BY customer_id;\n\nSELECT customer_id, count(*) AS order_count, sum(total) AS total_spent\nFROM orders_example\nWHERE total > 20\nGROUP BY customer_id\nORDER BY customer_id;",
+        "expected": "参与统计的订单从 3 笔降到 2 笔。客户 1 仍有 2 笔，客户 99 唯一的订单被过滤，整组随之消失。"
+      }
+    ],
+    "file": "35-having.md",
+    "en": "HAVING",
+    "group": "聚合与分组"
+  },
+  {
+    "id": 36,
+    "title": "标量子查询与 IN",
+    "intro": "如果要找到编号最大的水果，可以先求最大编号，再用它筛选记录。将第一个查询放入第二个查询的括号中，就能用一条 SQL 完成两步工作。",
+    "points": [
+      "标量子查询只返回一列。结果为零行时值为 `NULL`，返回多于一行时数据库会报错。",
+      "`IN` 检查是否在集合中，等价于 `= ANY`。`> ALL` 要求大于集合中的每个值。",
+      "相关子查询可以引用外层当前行。例如用外层客户编号，只统计这个客户名下的订单。"
+    ],
+    "tip": "`NOT IN` 中的子查询如果包含 NULL，原本不匹配的比较可能变成未知，从而被 `WHERE` 过滤。可以改用 `NOT EXISTS`。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');\n\nCREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 用最大编号筛选水果\nSELECT id, name\nFROM fruits\nWHERE id = (SELECT max(id) FROM fruits);\n\n-- 每行附上水果总数\nSELECT name, id, (SELECT count(*) FROM fruits) AS total_fruits\nFROM fruits\nORDER BY id\nLIMIT 3;\n\n-- 仅保留编号出现在子查询中的水果\nSELECT *\nFROM fruits\nWHERE id IN (SELECT id FROM fruits WHERE id <= 2)\nORDER BY id;\n\n-- 排除子查询中的编号\nSELECT id, name\nFROM fruits\nWHERE id NOT IN (SELECT id FROM fruits WHERE id > 100)\nORDER BY id;\n\n-- 编号要大于子查询返回的每一个值\nSELECT id, name\nFROM fruits\nWHERE id > ALL (SELECT id FROM fruits WHERE id < 4)\nORDER BY id;\n\n-- 引用外层客户编号，分别统计订单数\nSELECT c.id, c.name,\n       (SELECT count(*) FROM orders_example o WHERE o.customer_id = c.id) AS order_count\nFROM customers_example c\nORDER BY c.id;",
+    "tasks": [
+      {
+        "title": "查找平均编号",
+        "prompt": "求水果编号的平均值并转成整数，再查找编号正好等于该整数的水果。",
+        "hint": "先单独查看 `avg(id)::integer` 的结果，再把它用作 `WHERE id = (…)` 的比较值。",
+        "solution": "SELECT avg(id) AS mean_id, avg(id)::integer AS target_id\nFROM fruits;\n\nSELECT * FROM fruits\nWHERE id = (SELECT avg(id)::integer FROM fruits);",
+        "expected": "平均编号为 40.125，转成整数得到 40。水果表没有编号 40，所以第二次查询返回 0 行。"
+      },
+      {
+        "title": "改写订单统计",
+        "prompt": "用左连接和分组代替相关子查询，统计每位客户的订单数，包括没下单的客户。将两种写法的结果按编号对齐。",
+        "hint": "按客户编号和姓名分组，用 `count(o.id)` 排除左连接补出的空值。",
+        "solution": "SELECT c.id, c.name,\n       (SELECT count(*) FROM orders_example o\n        WHERE o.customer_id = c.id) AS order_count\nFROM customers_example c ORDER BY c.id;\n\nSELECT c.id, c.name, count(o.id) AS order_count\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nGROUP BY c.id, c.name\nORDER BY c.id;",
+        "expected": "两次结果一致。Alice 有 2 笔订单，Bob、Carol 各有 0 笔。客户编号 99 在客户表里没有记录。"
+      }
+    ],
+    "file": "36-scalar-and-in-subqueries.md",
+    "en": "Scalar and IN Subqueries",
+    "group": "子查询与 CTE"
+  },
+  {
+    "id": 37,
+    "title": "EXISTS 与派生表",
+    "intro": "想知道某位客户有没有订单时，找到第一笔就足够了。用 `EXISTS` 检查是否匹配，再用 `FROM` 中的子查询先算出每位客户的消费额，供外层查询继续使用。",
+    "points": [
+      "`EXISTS` 检查子查询能否返回至少一行。里面习惯写 `SELECT 1`，因为这里不需要读取实际列值。",
+      "`NOT EXISTS` 适合查没有匹配记录的行。例如筛出尚未下过单的客户。",
+      "把子查询放进 `FROM` 就得到派生表。给它一个别名，外层查询就能引用它的列并继续关联或过滤。"
+    ],
+    "tip": "派生表内部的排序不能保证外层结果仍按该顺序展示。要稳定输出，记得在最外层写 `ORDER BY`。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES\n  (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');\n\nCREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 有订单的客户\nSELECT c.id, c.name\nFROM customers_example c\nWHERE EXISTS (\n  SELECT 1 FROM orders_example o WHERE o.customer_id = c.id\n)\nORDER BY c.id;\n\n-- 没有订单的客户\nSELECT c.id, c.name\nFROM customers_example c\nWHERE NOT EXISTS (\n  SELECT 1 FROM orders_example o WHERE o.customer_id = c.id\n)\nORDER BY c.id;\n\n-- 先在派生表中汇总，再筛选金额\nSELECT sub.customer_id, sub.total_spent\nFROM (\n  SELECT customer_id, sum(total) AS total_spent\n  FROM orders_example\n  GROUP BY customer_id\n) AS sub\nWHERE sub.total_spent > 30\nORDER BY sub.customer_id;\n\n-- 把每位客户的最高订单金额与姓名关联\nSELECT c.name, latest.total\nFROM customers_example c\nJOIN (\n  SELECT customer_id, max(total) AS total\n  FROM orders_example\n  GROUP BY customer_id\n) AS latest ON latest.customer_id = c.id\nORDER BY c.id;",
+    "tasks": [
+      {
+        "title": "找出只出现一次的名称",
+        "prompt": "用 `NOT EXISTS` 找出没有同名其他记录的水果。再插入一行同名的 apple，重新查询并对照。",
+        "hint": "在子查询中检查名称相等，同时用 `f2.id <> f.id` 排除当前行。本课数据中的编号各不相同。",
+        "solution": "SELECT name FROM fruits f\nWHERE NOT EXISTS (\n  SELECT 1 FROM fruits f2\n  WHERE f2.name = f.name AND f2.id <> f.id\n)\nORDER BY name;\n\nINSERT INTO fruits (id, name) VALUES (6, 'apple');\n\nSELECT name FROM fruits f\nWHERE NOT EXISTS (\n  SELECT 1 FROM fruits f2\n  WHERE f2.name = f.name AND f2.id <> f.id\n)\nORDER BY name;",
+        "expected": "首次得到 8 个名称。新增同名记录后，两行 apple 都能找到另一行，结果只剩 7 个名称。"
+      },
+      {
+        "title": "为消费汇总命名",
+        "prompt": "把示例中按客户汇总消费额的派生表改写成名为 `spend` 的公共表表达式，筛出总金额超过 30 的组。",
+        "hint": "用 `WITH spend AS (…)` 定义汇总查询，再从 `spend` 读取 `total_spent`。",
+        "solution": "WITH spend AS (\n  SELECT customer_id, sum(total) AS total_spent\n  FROM orders_example\n  GROUP BY customer_id\n)\nSELECT * FROM spend\nWHERE total_spent > 30\nORDER BY customer_id;",
+        "expected": "只得到客户 1，总金额为 80。汇总过程和外层的筛选过程可以分别阅读。"
+      }
+    ],
+    "file": "37-exists-and-derived-tables.md",
+    "en": "EXISTS and Derived Tables",
+    "group": "子查询与 CTE"
+  },
+  {
+    "id": 38,
+    "title": "用 WITH 拆分查询",
+    "intro": "先计算消费额，再找出重点客户。把中间结果取名为公共表表达式（CTE），后面的查询就能按名字引用它。加上递归后，还能逐层遍历员工关系。",
+    "points": [
+      "`WITH` 定义的名称在当前语句中有效。多个 CTE 用逗号分开，后面的 CTE 可以引用前面的结果。",
+      "写操作可通过 `RETURNING` 把受影响的行交给主查询。例如把删除的订单立即写入归档表。",
+      "`WITH RECURSIVE` 从起始行开始，递归部分反复生成下一批行，直到没有新行产生。"
+    ],
+    "tip": "示例把总额小于 20 的订单移到了 `orders_archive`。练习时 `orders_example` 只剩两笔订单，可以先查明细。",
+    "setup": "CREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);\n\nCREATE TABLE employees_example (\n  id         integer PRIMARY KEY,\n  name       text NOT NULL,\n  manager_id integer REFERENCES employees_example(id)\n);\n\nINSERT INTO employees_example VALUES\n  (1, 'Alice',  NULL),\n  (2, 'Bob',    1),\n  (3, 'Carol',  1),\n  (4, 'Dave',   2),\n  (5, 'Eve',    2);",
+    "example": "-- 给汇总结果取名，再关联客户\nWITH spend AS (\n  SELECT customer_id, sum(total) AS total_spent\n  FROM orders_example\n  GROUP BY customer_id\n)\nSELECT c.name, COALESCE(s.total_spent, 0) AS spent\nFROM customers_example c\nLEFT JOIN spend s ON s.customer_id = c.id\nORDER BY c.id;\n\n-- 第二个 CTE 引用第一个 CTE\nWITH per_customer AS (\n  SELECT customer_id, sum(total) AS total_spent, count(*) AS order_count\n  FROM orders_example\n  GROUP BY customer_id\n),\nbig_spenders AS (\n  SELECT * FROM per_customer WHERE total_spent > 30\n)\nSELECT c.name, b.total_spent, b.order_count\nFROM big_spenders b\nJOIN customers_example c ON c.id = b.customer_id\nORDER BY b.total_spent DESC;\n\n-- 把低于 20 的订单移到归档表\nDROP TABLE IF EXISTS orders_archive;\nCREATE TABLE orders_archive (LIKE orders_example INCLUDING ALL);\n\nWITH archived AS (\n  DELETE FROM orders_example\n  WHERE total < 20\n  RETURNING *\n)\nINSERT INTO orders_archive\nSELECT * FROM archived\nRETURNING id;\n\n-- 从没有上级的员工开始逐层展开\nWITH RECURSIVE reports AS (\n  SELECT id, name, manager_id, 1 AS depth\n  FROM employees_example\n  WHERE manager_id IS NULL\n  UNION ALL\n  SELECT e.id, e.name, e.manager_id, r.depth + 1\n  FROM employees_example e\n  JOIN reports r ON e.manager_id = r.id\n)\nSELECT depth, name FROM reports ORDER BY depth, id;",
+    "tasks": [
+      {
+        "title": "计算订单与均值的差",
+        "prompt": "用一个 CTE 计算当前订单的平均金额，再让每一笔订单显示自身金额、均值和二者之差。",
+        "hint": "均值查询只返回一行。用 `CROSS JOIN` 把这一行的值附到每笔订单上。",
+        "solution": "WITH stats AS (\n  SELECT avg(total) AS mean_total FROM orders_example\n)\nSELECT o.id, o.total,\n       round(s.mean_total, 2) AS mean_total,\n       round(o.total - s.mean_total, 2) AS diff\nFROM orders_example o\nCROSS JOIN stats s\nORDER BY o.id;",
+        "expected": "当前两笔订单分别为 50、30，均值为 40。第一笔高出 10，第二笔低于均值 10。"
+      },
+      {
+        "title": "递归生成十个数",
+        "prompt": "不用 `generate_series`，从 1 开始递归生成 1 到 10 这十个整数。",
+        "hint": "起始查询返回 1，递归部分在 `n < 10` 时生成 `n + 1`。",
+        "solution": "WITH RECURSIVE t(n) AS (\n  SELECT 1\n  UNION ALL\n  SELECT n + 1 FROM t WHERE n < 10\n)\nSELECT n FROM t ORDER BY n;",
+        "expected": "结果为 1 到 10 共十行。当前值达到 10 后，递归条件不再成立，不会继续产生 11。"
+      }
+    ],
+    "file": "38-cte.md",
+    "en": "Common Table Expressions (WITH)",
+    "group": "子查询与 CTE"
+  },
+  {
+    "id": 39,
+    "title": "窗口函数与排名",
+    "intro": "保留每一笔订单明细，同时计算它在客户订单中的排名、上一笔金额和累计消费。窗口函数让每行都能利用相关行的数据，本课还补充了等额订单来观察并列。",
+    "points": [
+      "`PARTITION BY` 让不同客户分开计算，窗口内的 `ORDER BY` 决定比较顺序。展示顺序由外层排序控制。",
+      "`row_number` 给出唯一序号。并列时 `rank` 会跳号，`dense_rank` 则连续排名。",
+      "`ROWS BETWEEN 2 PRECEDING AND CURRENT ROW` 让聚合只看当前行和前两行，可用来计算移动平均值。"
+    ],
+    "tip": "想筛出每位客户的第一名，先在子查询或 CTE 里计算窗口序号，再在外层筛选。相同金额可用订单编号打破并列。",
+    "setup": "CREATE TABLE customers_example (\n  id   integer PRIMARY KEY,\n  name text NOT NULL\n);\n\nCREATE TABLE orders_example (\n  id          integer PRIMARY KEY,\n  customer_id integer,\n  total       numeric(10, 2) NOT NULL\n);\n\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example   VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);\n\n-- 补充订单，以便比较并列名次、四分位组与移动平均值\nINSERT INTO orders_example VALUES (4, 1, 30), (5, 2, 70), (6, 1, 20), (7, 2, 15), (8, 2, 90);",
+    "example": "-- 比较逐行编号和允许并列的排名\nSELECT customer_id, id AS order_id, total,\n       row_number() OVER (PARTITION BY customer_id ORDER BY total DESC, id) AS rn,\n       rank()       OVER (PARTITION BY customer_id ORDER BY total DESC) AS rnk,\n       dense_rank() OVER (PARTITION BY customer_id ORDER BY total DESC) AS drnk\nFROM orders_example\nORDER BY customer_id, rn;\n\n-- 每位客户只取金额最高的一笔订单\nWITH ranked AS (\n  SELECT *,\n         row_number() OVER (PARTITION BY customer_id ORDER BY total DESC, id) AS rn\n  FROM orders_example\n)\nSELECT customer_id, id, total FROM ranked WHERE rn = 1;\n\n-- 读取前一笔和后一笔金额\nSELECT customer_id, id, total,\n       lag(total)  OVER (PARTITION BY customer_id ORDER BY id) AS prev_total,\n       lead(total) OVER (PARTITION BY customer_id ORDER BY id) AS next_total\nFROM orders_example\nORDER BY customer_id, id;\n\n-- 按客户累计金额\nSELECT customer_id, id, total,\n       sum(total) OVER (PARTITION BY customer_id ORDER BY id) AS running_total\nFROM orders_example\nORDER BY customer_id, id;\n\n-- 给相同的窗口定义起一个名字\nSELECT id, total,\n       sum(total) OVER w AS running,\n       avg(total) OVER w AS running_avg\nFROM orders_example\nWINDOW w AS (PARTITION BY customer_id ORDER BY id)\nORDER BY customer_id, id;\n\n-- 计算最近三笔订单的移动平均值\nSELECT id, total,\n       avg(total) OVER (\n         PARTITION BY customer_id\n         ORDER BY id\n         ROWS BETWEEN 2 PRECEDING AND CURRENT ROW\n       ) AS trailing_avg\nFROM orders_example\nORDER BY customer_id, id;",
+    "tasks": [
+      {
+        "title": "把订单等分为四组",
+        "prompt": "将全部订单按金额升序分成四组，为每一笔订单标记组号。金额相同时按编号排序。",
+        "hint": "使用 `ntile(4) OVER (ORDER BY total, id)`，这里无需按客户分区。",
+        "solution": "SELECT id, total,\n       ntile(4) OVER (ORDER BY total, id) AS quartile\nFROM orders_example\nORDER BY total, id;",
+        "expected": "共 8 笔订单，按顺序每两笔分到一组。`ntile` 按行数分组，金额相同的记录也可能跨组。"
+      },
+      {
+        "title": "比较相邻两天",
+        "prompt": "构造连续三天的销售额 80、120、95，用 `lag` 取出前一天销售额，并计算今天比昨天多了多少。",
+        "hint": "先按日期排序，让 `lag(daily_total)` 取到上一天的值。当天销售额减去它就得到变化量。",
+        "solution": "WITH sales(day, daily_total) AS (\n  VALUES (DATE '2025-05-01', 80),\n         (DATE '2025-05-02', 120),\n         (DATE '2025-05-03', 95)\n)\nSELECT day, daily_total,\n       lag(daily_total) OVER w AS previous_day,\n       daily_total - lag(daily_total) OVER w AS change\nFROM sales\nWINDOW w AS (ORDER BY day)\nORDER BY day;",
+        "expected": "首日没有前一行，变化量为 NULL。第二天增加 40，第三天减少 25。若缺少日期，上一行未必正好是昨天。"
+      },
+      {
+        "title": "附上首笔订单金额",
+        "prompt": "在每一行显示该客户第一笔订单的金额。本题以订单编号升序定义先后。",
+        "hint": "用 `first_value(total)` 并按 `customer_id` 分区，窗口内按 `id` 排序。",
+        "solution": "SELECT customer_id, id, total,\n       first_value(total) OVER (\n         PARTITION BY customer_id ORDER BY id\n       ) AS first_total\nFROM orders_example\nORDER BY customer_id, id;",
+        "expected": "客户 1 的首笔金额一直显示为 50，客户 2 的为 70，客户编号 99 的为 10。各客户独立计算。"
+      }
+    ],
+    "file": "39-window-functions.md",
+    "en": "Window Functions",
+    "group": "子查询与 CTE"
+  },
+  {
+    "id": 40,
+    "title": "字符串与数值函数",
+    "intro": "把水果名称做成标签，或把平均订单金额保留两位小数，都可以直接在查询里完成。先观察函数怎样变换一个值，再把它们组合起来处理整列数据。",
+    "points": [
+      "用 `upper` 和 `lower` 转换大小写，`substring` 的第一个字符位置是 1。",
+      "`||` 拼接文本时遇到空值就返回空值，`concat` 会跳过空值。",
+      "`round` 可以指定小数位数，`ceil` 向上取整，`floor` 向下取整。"
+    ],
+    "tip": "用 `length` 数字符，用 `octet_length` 数字节。汉字和英文混排时，两个结果通常不同。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');\nCREATE TABLE customers_example (id integer PRIMARY KEY, name text NOT NULL);\nCREATE TABLE orders_example (id integer PRIMARY KEY, customer_id integer, total numeric(10,2) NOT NULL);\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 转换大小写并计算字符数\nSELECT upper('hello') AS u, lower('HELLO') AS l, length('hello') AS len;\n\n-- 两种写法都从第 1 个字符开始\nSELECT substring('postgresql' FROM 1 FOR 8) AS sql_form,\n       substring('postgresql', 1, 8)        AS fn_form;\n\n-- 查找第一次出现的位置\nSELECT position('gre' IN 'postgresql') AS pos;\n\n-- 去掉两端指定字符，替换字面文本\nSELECT trim('  hi  ')                         AS trimmed,\n       trim(both '/' FROM '/path/to/file/')   AS path_trim,\n       replace('a-b-c', '-', '.')             AS replaced;\n\n-- 取第 2 段，或拆成数组\nSELECT split_part('a.b.c.d', '.', 2)                  AS second_part,\n       string_to_array('a,b,c', ',')                  AS as_array;\n\n-- 比较两种拼接方式遇到 NULL 时的行为\nSELECT 'a' || NULL AS pipe_null,\n       concat('a', NULL, 'b') AS concat_null;\n\n-- 匹配、忽略大小写、替换全部匹配项\nSELECT 'PostgreSQL' ~ 'gres' AS match,\n       'PostgreSQL' ~* 'POSTGRE' AS imatch,\n       regexp_replace('a1b2c3', '[0-9]', '#', 'g') AS no_digits;\n\n-- 绝对值、四舍五入、取整、余数、乘方和随机数\nSELECT abs(-5)                AS a,\n       round(3.14159, 2)      AS r,\n       ceil(2.1)              AS c,\n       floor(2.9)             AS f,\n       mod(10, 3)             AS m,\n       power(2, 10)           AS p,\n       round((random() * 100)::numeric, 2) AS rand;",
+    "tasks": [
+      {
+        "title": "生成水果标签",
+        "prompt": "把每种水果的名称转成大写，在后面加一个空格和方括号，括号里写名称的字符数。",
+        "hint": "用 `||` 把 `upper(name)`、分隔符和 `length(name)` 串起来。",
+        "solution": "SELECT upper(name) || ' [' || length(name) || ']' AS label\nFROM fruits\nORDER BY id;",
+        "expected": "第一行显示 `APPLE [5]`。原表中的名称仍然是小写。"
+      },
+      {
+        "title": "保留两位小数",
+        "prompt": "按客户编号计算订单的平均金额，保留两位小数。",
+        "hint": "先用 `avg(total)` 聚合，再把结果传给 `round`。",
+        "solution": "SELECT customer_id, round(avg(total), 2) AS average_total\nFROM orders_example\nGROUP BY customer_id\nORDER BY customer_id;",
+        "expected": "客户 1 的平均金额是 40.00，客户 99 的平均金额是 10.00。"
+      },
+      {
+        "title": "筛选元音开头",
+        "prompt": "忽略大小写，找出所有以英文字母 a、e、i、o 或 u 开头的水果。",
+        "hint": "用 `~*` 忽略大小写，`^` 锚定开头，方括号匹配其中一个字符。",
+        "solution": "SELECT name FROM fruits\nWHERE name ~* '^[aeiou]'\nORDER BY id;",
+        "expected": "返回 `apple` 和 `elderberry`。删掉 `^` 后，名称中间出现元音也会匹配。"
+      }
+    ],
+    "file": "40-string-and-numeric-functions.md",
+    "en": "String and Numeric Functions",
+    "group": "函数与运算符"
+  },
+  {
+    "id": 41,
+    "title": "日期函数与 COALESCE",
+    "intro": "一份任务清单里，有的任务已经定了截止时间，有的还没有。试着按年、月或日处理时间，再用 `COALESCE` 为缺少日期的行补上一段可读的提示。",
+    "points": [
+      "`current_timestamp` 固定在事务开始时，`clock_timestamp()` 读取当下时间。",
+      "`date_trunc` 把时间截到指定单位的起点，`extract` 只取其中一个字段。",
+      "`COALESCE` 从左到右返回第一个非空值，各参数需要能转换成共同类型。"
+    ],
+    "tip": "用 `extract(isodow FROM ...)` 时周一是 1，周日是 7。换成 `dow` 后周日是 0。",
+    "setup": "CREATE TABLE tasks_example (\n  id integer PRIMARY KEY,\n  title text NOT NULL,\n  done boolean NOT NULL DEFAULT false,\n  priority integer NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5),\n  due_at timestamptz,\n  created_at timestamptz NOT NULL DEFAULT current_timestamp\n);\nINSERT INTO tasks_example (id, title) VALUES (1, 'Learn SQL');\nINSERT INTO tasks_example (id, title, done, priority, due_at)\nVALUES (2, 'Ship lesson', true, 1, current_timestamp + interval '1 day');",
+    "example": "-- 对照当前日期、事务时间和实时时钟\nSELECT current_date AS today, current_timestamp AS now_tz, clock_timestamp() AS wall_clock;\n\n-- 截取到月初、当天零点和整点\nSELECT date_trunc('month', current_timestamp) AS month_start,\n       date_trunc('day',   current_timestamp) AS day_start,\n       date_trunc('hour',  current_timestamp) AS hour_start;\n\n-- 给日期或时间加减一段间隔\nSELECT current_date + interval '7 days'    AS in_a_week,\n       current_date - interval '1 month'   AS a_month_ago,\n       current_timestamp + interval '90 minutes' AS in_90m;\n\n-- 按年月日计算相差多久\nSELECT age(timestamptz '2025-01-01', timestamptz '2024-03-15') AS gap;\n\n-- 提取年、月和星期字段\nSELECT extract(year      FROM current_date) AS year,\n       extract(month     FROM current_date) AS month,\n       extract(dow       FROM current_date) AS day_of_week,\n       extract(isodow    FROM current_date) AS iso_dow,\n       extract(week      FROM current_date) AS iso_week;\n\n-- 把时间转成文本，把文本解析为日期\nSELECT to_char(current_timestamp, 'YYYY-MM-DD HH24:MI:SS TZ') AS formatted,\n       to_date('2024-01-15', 'YYYY-MM-DD')                    AS parsed;\n\n-- 未设置截止时间的任务，暂按一周后显示\nSELECT COALESCE(NULL, NULL, 'default') AS c1,\n       COALESCE(NULL, 42)              AS c2,\n       COALESCE(due_at, current_timestamp + interval '7 days') AS due_or_default\nFROM tasks_example\nORDER BY id;",
+    "tasks": [
+      {
+        "title": "定位今年元旦",
+        "prompt": "用当前日期算出今年 1 月 1 日，同时显示截断后的时间和纯日期。",
+        "hint": "先按 `year` 截断，再用 `::date` 保留日期。",
+        "solution": "SELECT date_trunc('year', current_date) AS year_start,\n       date_trunc('year', current_date)::date AS first_day;",
+        "expected": "第一列是元旦零点，第二列只保留年、月、日。"
+      },
+      {
+        "title": "格式化时间",
+        "prompt": "把当前时间转成 ISO 8601 风格的字符串，日期和时间之间用 T，末尾带时区偏移。",
+        "hint": "在格式串内用双引号包住字面字符 `T`，用 `OF` 输出时区偏移。",
+        "solution": "SELECT to_char(current_timestamp, 'YYYY-MM-DD\"T\"HH24:MI:SSOF') AS iso_time;",
+        "expected": "可以看到形如 `2025-01-01T09:30:00+08` 的文本。日期和时区取决于本次会话。"
+      },
+      {
+        "title": "缺省截止时间",
+        "prompt": "查询任务名称和截止时间，未设置截止时间的行显示 no deadline。",
+        "hint": "先把 `due_at` 转成文本，再给 `COALESCE` 传入备用文字。",
+        "solution": "SELECT title, COALESCE(due_at::text, 'no deadline') AS deadline\nFROM tasks_example\nORDER BY id;",
+        "expected": "Learn SQL 显示 `no deadline`，Ship lesson 保留实际截止时间。"
+      }
+    ],
+    "file": "41-date-functions-and-coalesce.md",
+    "en": "Date Functions and COALESCE",
+    "group": "函数与运算符"
+  },
+  {
+    "id": 42,
+    "title": "CASE 条件表达式",
+    "intro": "同一列编号可以按范围分组，一组优先级也可以按业务顺序排列。`CASE` 让每行根据条件产生一个值，这个值可以用于展示、筛选、分组或排序。",
+    "points": [
+      "`CASE WHEN` 从上往下检查条件，返回第一个为真的分支，最后用 `END` 收尾。",
+      "`CASE name WHEN` 依次做等值比较，没有命中且省略 `ELSE` 时返回空值。",
+      "用 `FILTER` 可以让一个聚合函数只统计符合条件的行，其他聚合不受影响。"
+    ],
+    "tip": "`sum` 没有收到任何行时会返回 `NULL`。如果希望显示 0，可以在聚合结果外加 `COALESCE`。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');\nCREATE TABLE customers_example (id integer PRIMARY KEY, name text NOT NULL);\nCREATE TABLE orders_example (id integer PRIMARY KEY, customer_id integer, total numeric(10,2) NOT NULL);\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 逐个检查条件，命中第一项就返回\nSELECT id, name,\n  CASE\n    WHEN id <= 2  THEN 'low'\n    WHEN id <= 4  THEN 'mid'\n    ELSE              'high'\n  END AS tier\nFROM fruits\nORDER BY id\nLIMIT 5;\n\n-- 对同一个值做等值匹配\nSELECT name,\n  CASE name\n    WHEN 'apple' THEN 'A'\n    WHEN 'banana' THEN 'B'\n    ELSE '?'\n  END AS code\nFROM fruits\nORDER BY id\nLIMIT 4;\n\n-- 在 WHERE 中返回布尔值\nSELECT id, name\nFROM fruits\nWHERE CASE WHEN id < 5 THEN id > 1 ELSE false END\nORDER BY id;\n\n-- 先打标签，再统计每一组\nSELECT\n  CASE\n    WHEN id <= 2 THEN 'low'\n    WHEN id <= 4 THEN 'mid'\n    ELSE              'high'\n  END AS tier,\n  count(*) AS cnt\nFROM fruits\nGROUP BY tier\nORDER BY tier;\n\n-- 用两种方式汇总金额超过 30 的订单\nSELECT\n  sum(CASE WHEN total > 30 THEN total ELSE 0 END) AS big_sum_old_style,\n  sum(total) FILTER (WHERE total > 30)            AS big_sum_filter\nFROM orders_example;",
+    "tasks": [
+      {
+        "title": "给编号分组",
+        "prompt": "编号 1 到 2 标成 small，3 到 4 标成 medium，其余标成 large。统计每组的水果数。",
+        "hint": "按上界从小到大写条件。分组时可以引用输出列的别名。",
+        "solution": "SELECT CASE\n         WHEN id <= 2 THEN 'small'\n         WHEN id <= 4 THEN 'medium'\n         ELSE 'large'\n       END AS size_label,\n       count(*) AS fruit_count\nFROM fruits\nGROUP BY size_label\nORDER BY min(id);",
+        "expected": "三个分组的数量依次是 2、2、4。第二个条件不会重复统计已经进入第一组的行。"
+      },
+      {
+        "title": "按优先级排序",
+        "prompt": "给 low、high、mid 排序，让高优先级在前，中优先级居中，低优先级在后。",
+        "hint": "在 `ORDER BY` 后面写一个把优先级映射成数字的 `CASE`。",
+        "solution": "SELECT priority\nFROM (VALUES ('low'), ('high'), ('mid')) AS t(priority)\nORDER BY CASE priority\n  WHEN 'high' THEN 1\n  WHEN 'mid' THEN 2\n  ELSE 3\nEND;",
+        "expected": "返回顺序为 `high`、`mid`、`low`。排序用的数字不必出现在结果里。"
+      },
+      {
+        "title": "改写条件聚合",
+        "prompt": "只合计金额超过 20 的订单。分别用 CASE 和 FILTER 写出两种表达式，并排比较。",
+        "hint": "让 `FILTER (WHERE ...)` 紧跟在 `sum(total)` 后。",
+        "solution": "SELECT sum(CASE WHEN total > 20 THEN total ELSE 0 END) AS via_case,\n       sum(total) FILTER (WHERE total > 20) AS via_filter\nFROM orders_example;",
+        "expected": "两列均为 80.00。把门槛提高到 100，再观察没有匹配行时的差别。"
+      }
+    ],
+    "file": "42-case.md",
+    "en": "CASE",
+    "group": "函数与运算符"
+  },
+  {
+    "id": 43,
+    "title": "创建索引",
+    "intro": "同一个客户常常会有多笔订单。要快速找出某位客户的所有订单并按金额排序，可以把两列放进同一个索引。通过执行计划看看数据库实际选了哪条路径。",
+    "points": [
+      "默认的 `B-tree` 索引支持等值、范围和有序读取。主键本身就会建立唯一索引。",
+      "多列索引按列的先后顺序排列。先固定第一列，后续列的顺序就可以用来排序。",
+      "部分索引只收录满足条件的行，表达式索引可保存 `lower(email)` 等计算结果。"
+    ],
+    "tip": "普通建索引会暂时阻塞写入。`CREATE INDEX CONCURRENTLY` 允许写入继续，但耗时通常更长，且不能放进事务块。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');\nCREATE TABLE tasks_example (\n  id integer PRIMARY KEY,\n  title text NOT NULL,\n  done boolean NOT NULL DEFAULT false,\n  priority integer NOT NULL DEFAULT 3 CHECK (priority BETWEEN 1 AND 5),\n  due_at timestamptz,\n  created_at timestamptz NOT NULL DEFAULT current_timestamp\n);\nINSERT INTO tasks_example (id, title) VALUES (1, 'Learn SQL');\nINSERT INTO tasks_example (id, title, done, priority, due_at)\nVALUES (2, 'Ship lesson', true, 1, current_timestamp + interval '1 day');\nCREATE TABLE customers_example (id integer PRIMARY KEY, name text NOT NULL);\nCREATE TABLE orders_example (id integer PRIMARY KEY, customer_id integer, total numeric(10,2) NOT NULL);\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);\nINSERT INTO orders_example\nSELECT 1000 + i, 100 + i % 500, i % 73 + 1\nFROM generate_series(1, 10000) i;\nANALYZE orders_example;\nANALYZE customers_example;",
+    "example": "-- 给水果名创建单列 B-tree 索引\nCREATE INDEX IF NOT EXISTS fruits_name_idx ON fruits (name);\n\n-- 先按客户，再按订单编号排列\nCREATE INDEX IF NOT EXISTS orders_customer_idx\n  ON orders_example (customer_id, id);\n\n-- 只为未完成的任务建索引\nCREATE INDEX IF NOT EXISTS tasks_open_idx\n  ON tasks_example (id) WHERE done = false;\n\n-- 把邮箱转换成小写后再索引\nDROP TABLE IF EXISTS people_example;\nCREATE TABLE people_example (id integer PRIMARY KEY, email text);\nINSERT INTO people_example VALUES (1, 'Alice@example.com'), (2, 'bob@example.com');\nCREATE INDEX people_lower_email_idx ON people_example (lower(email));\n\nSELECT * FROM people_example WHERE lower(email) = 'alice@example.com';\n\n-- 查看索引定义，留意主键的索引\nSELECT indexname, indexdef\nFROM pg_indexes\nWHERE tablename IN ('fruits', 'orders_example', 'tasks_example', 'people_example')\nORDER BY tablename, indexname;",
+    "tasks": [
+      {
+        "title": "比较两个索引",
+        "prompt": "分别给客户编号、客户编号与金额建立索引。查客户 1 的订单并按金额排序，检查计划后删掉这次未用的候选索引。",
+        "hint": "先看扫描节点使用的索引名，再看有没有 Sort。确认后去掉未使用的索引前的注释符，重新运行脚本。",
+        "solution": "DROP INDEX IF EXISTS orders_customer_idx;\nCREATE INDEX only_customer_idx ON orders_example (customer_id);\nCREATE INDEX customer_total_idx ON orders_example (customer_id, total);\n\nEXPLAIN SELECT * FROM orders_example\nWHERE customer_id = 1 ORDER BY total;\n\n-- 确认计划后，取消未使用索引那一行的注释\n-- DROP INDEX only_customer_idx;\n-- DROP INDEX customer_total_idx;\n\nSELECT indexname FROM pg_indexes\nWHERE tablename = 'orders_example'\nORDER BY indexname;",
+        "expected": "这里通常出现 `Bitmap Index Scan on customer_total_idx`，随后还要 `Sort`。位图扫描按数据页访问表，不能保留索引顺序。实际计划取决于代价估算。"
+      }
+    ],
+    "file": "43-create-index.md",
+    "en": "CREATE INDEX",
+    "group": "索引与执行计划"
+  },
+  {
+    "id": 44,
+    "title": "何时需要索引",
+    "intro": "为每列建索引既占空间，又会增加写入成本。本课给水果表加了一万多条记录，比较精确查找一行和读取绝大多数行时，优化器会怎样选择扫描方式。",
+    "points": [
+      "当查询只返回很少的记录时，走索引可以跳过大量无关数据页。",
+      "即使存在索引，小表或命中大部分行的查询也可能选择 `Seq Scan` 顺序扫描。",
+      "`ANALYZE` 更新数据分布统计，`pg_stat_user_indexes` 记录索引被扫描的情况。"
+    ],
+    "tip": "比较计划时看扫描方式和实际行数，多运行几次再比较耗时。缓存状态也会影响单次测量。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');\nINSERT INTO fruits SELECT n, 'item_' || n FROM generate_series(200, 10200) n;\nANALYZE fruits;",
+    "example": "-- 用同一个条件比较建索引前后的查询计划\nDROP INDEX IF EXISTS fruits_name_idx;\nEXPLAIN (FORMAT TEXT) SELECT * FROM fruits WHERE name = 'apple';\n\nCREATE INDEX fruits_name_idx ON fruits (name);\nANALYZE fruits;\n\nEXPLAIN (FORMAT TEXT) SELECT * FROM fruits WHERE name = 'apple';\n\n-- 范围查询也可以用 B-tree\nEXPLAIN (FORMAT TEXT) SELECT * FROM fruits WHERE id BETWEEN 2 AND 4;\n\n-- 查看各索引累计扫描次数和读取条目数\nSELECT relname AS table_name,\n       indexrelname AS index_name,\n       idx_scan,\n       idx_tup_read\nFROM pg_stat_user_indexes\nWHERE schemaname = 'public'\nORDER BY idx_scan DESC\nLIMIT 10;",
+    "tasks": [
+      {
+        "title": "对照建索引前后",
+        "prompt": "查找名为 apple 的水果。删除名称索引后测一次，再建回索引测一次，记录扫描方式和实际耗时。",
+        "hint": "`EXPLAIN ANALYZE` 会真正执行查询，留意 `actual` 和 `Execution Time`。",
+        "solution": "DROP INDEX IF EXISTS fruits_name_idx;\nEXPLAIN ANALYZE SELECT * FROM fruits WHERE name = 'apple';\n\nCREATE INDEX fruits_name_idx ON fruits (name);\nANALYZE fruits;\nEXPLAIN ANALYZE SELECT * FROM fruits WHERE name = 'apple';",
+        "expected": "两次都只命中一行。建索引后，通常可以从顺序扫描切换到索引扫描。"
+      },
+      {
+        "title": "测试布尔索引",
+        "prompt": "为水果表添加布尔列，让几乎所有水果都处于在售状态。给该列建索引，然后查询所有在售水果。",
+        "hint": "先更新统计信息，再看读取几乎整张表时是否值得走索引。",
+        "solution": "ALTER TABLE fruits ADD COLUMN available boolean DEFAULT true;\nUPDATE fruits SET available = false WHERE id = 1;\nCREATE INDEX fruits_available_idx ON fruits (available);\nANALYZE fruits;\n\nEXPLAIN ANALYZE SELECT * FROM fruits WHERE available;\nEXPLAIN ANALYZE SELECT * FROM fruits WHERE NOT available;",
+        "expected": "在售记录通常走顺序扫描，唯一一条下架记录则更有可能使用索引。关键在于条件命中多少行。"
+      }
+    ],
+    "file": "44-when-to-index.md",
+    "en": "When to Index",
+    "group": "索引与执行计划"
+  },
+  {
+    "id": 45,
+    "title": "读懂 EXPLAIN 执行计划",
+    "intro": "执行计划画出了数据从表中读出、经过连接和聚合、最终返回的过程。从缩进最深的节点开始读，比较预估和实际行数，可以找到需要进一步排查的步骤。",
+    "points": [
+      "`cost` 表示估算代价，`rows` 表示预计输出行数，`width` 表示平均行宽。",
+      "`EXPLAIN ANALYZE` 额外给出真实时间、行数和循环次数，`BUFFERS` 展示页面读写。",
+      "连接可能用 `Nested Loop`、`Hash Join` 或 `Merge Join`，分别依赖重复查找、哈希表或有序输入。"
+    ],
+    "tip": "带 `ANALYZE` 的执行计划会执行写操作。可以先在练习库中用 `BEGIN` 和 `ROLLBACK` 包住要试的更新。",
+    "setup": "CREATE TABLE customers_example (id integer PRIMARY KEY, name text NOT NULL);\nCREATE TABLE orders_example (id integer PRIMARY KEY, customer_id integer, total numeric(10,2) NOT NULL);\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);\nINSERT INTO orders_example\nSELECT 1000 + i, 100 + i % 500, i % 73 + 1\nFROM generate_series(1, 10000) i;\nANALYZE orders_example;\nANALYZE customers_example;\nCREATE INDEX orders_customer_idx ON orders_example (customer_id);",
+    "example": "-- 只看估算\nEXPLAIN SELECT * FROM orders_example WHERE customer_id = 1;\n\n-- 实际执行，比较估算与实际返回行数\nEXPLAIN ANALYZE SELECT * FROM orders_example WHERE customer_id = 1;\n\n-- 观察连接和分组用到的缓存页\nEXPLAIN (ANALYZE, BUFFERS)\n  SELECT c.name, count(*) AS orders\n  FROM customers_example c\n  LEFT JOIN orders_example o ON o.customer_id = c.id\n  GROUP BY c.name\n  ORDER BY orders DESC;\n\n-- 先按客户汇总消费，再关联姓名并排序\nEXPLAIN ANALYZE\n  WITH spend AS (\n    SELECT customer_id, sum(total) AS s FROM orders_example GROUP BY customer_id\n  )\n  SELECT c.name, s.s\n  FROM customers_example c\n  LEFT JOIN spend s ON s.customer_id = c.id\n  ORDER BY s.s DESC NULLS LAST;",
+    "tasks": [
+      {
+        "title": "观察扫描节点",
+        "prompt": "先删除订单的客户编号索引，再重建。每一步都测量客户 1 的订单查询。",
+        "hint": "用 `EXPLAIN ANALYZE` 对照 `Seq Scan`、`Index Scan` 或位图扫描节点。",
+        "solution": "DROP INDEX orders_customer_idx;\nEXPLAIN ANALYZE SELECT * FROM orders_example WHERE customer_id = 1;\n\nCREATE INDEX orders_customer_idx ON orders_example (customer_id);\nEXPLAIN ANALYZE SELECT * FROM orders_example WHERE customer_id = 1;",
+        "expected": "两次实际都命中两行。对这一万多行的表，重建索引后通常可以少读取许多记录。"
+      },
+      {
+        "title": "辨认连接策略",
+        "prompt": "把客户表和订单表按客户编号做内连接，查看实际采用的连接策略，找出左右两侧的输入节点。",
+        "hint": "先找 `Join` 或 `Nested Loop` 所在行，再顺着缩进查找处理两张表的节点。",
+        "solution": "EXPLAIN ANALYZE\nSELECT c.name, o.id, o.total\nFROM customers_example c\nJOIN orders_example o ON o.customer_id = c.id;",
+        "expected": "连接结果有两行。`Merge Join` 会按连接键顺序合并两边输入，`Hash Join` 先建哈希表，`Nested Loop` 则按外侧的行逐次查询内侧。"
+      }
+    ],
+    "file": "45-explain.md",
+    "en": "EXPLAIN and Query Plans",
+    "group": "索引与执行计划"
+  },
+  {
+    "id": 46,
+    "title": "事务的提交与回滚",
+    "intro": "如果建表和插入必须一起成功，可以把它们放进一个事务。先回滚一次，再提交一次，然后在两个会话之间切换，观察另一个人何时能看到刚才的改动。",
+    "points": [
+      "用 `BEGIN` 划定起点，`COMMIT` 提交整组变更，`ROLLBACK` 撤销未提交的变更。",
+      "默认的 `READ COMMITTED` 让每条语句读取开始时已提交的数据，其他会话看不到未提交的修改。",
+      "`REPEATABLE READ` 在事务内复用快照，`SERIALIZABLE` 遇到无法串行化的冲突时可能需要重试。"
+    ],
+    "tip": "事务中出现未处理的错误，后续普通语句会被拒绝。执行 `ROLLBACK`，或退回错误发生前的保存点。",
+    "setup": "",
+    "example": "-- 回滚也能撤销建表操作\nBEGIN;\nDROP TABLE IF EXISTS tx_demo;\nCREATE TABLE tx_demo (id integer PRIMARY KEY, val text);\nINSERT INTO tx_demo VALUES (1, 'a');\nROLLBACK;\n\nSELECT count(*) FROM pg_tables WHERE tablename = 'tx_demo';\n\n-- 这次提交建表和插入\nBEGIN;\nCREATE TABLE tx_demo (id integer PRIMARY KEY, val text);\nINSERT INTO tx_demo VALUES (1, 'a'), (2, 'b');\nCOMMIT;\n\nSELECT * FROM tx_demo ORDER BY id;\n\n-- 在可重复读的事务中计数\nBEGIN ISOLATION LEVEL REPEATABLE READ;\nSELECT count(*) FROM tx_demo;\nCOMMIT;\n\n-- 故意插入重复主键，捕获冲突后回滚\nBEGIN;\nDO $$\nBEGIN\n  INSERT INTO tx_demo VALUES (1, 'duplicate');\nEXCEPTION WHEN unique_violation THEN\n  RAISE NOTICE '重复主键，插入失败';\nEND;\n$$;\nROLLBACK;\nSELECT * FROM tx_demo ORDER BY id;",
+    "tasks": [
+      {
+        "title": "观察两个会话",
+        "prompt": "在会话 A 把第 1 行改成 x，先不提交。让 B 读一次，在 A 提交后让 B 再读一次。",
+        "hint": "用单独一行 `-- @A` 和 `-- @B` 切换会话。A 可以看到自己的新值，此时 B 仍能读到旧值。",
+        "solution": "-- @A\nBEGIN;\nUPDATE tx_demo SET val = 'x' WHERE id = 1;\nSELECT * FROM tx_demo ORDER BY id;\n-- @B\nSELECT * FROM tx_demo ORDER BY id;\n-- @A\nCOMMIT;\n-- @B\nSELECT * FROM tx_demo ORDER BY id;",
+        "expected": "A 在事务中读到 x。B 第一次看到 a，再次查询时看到 x。第 2 行始终是 b。"
+      }
+    ],
+    "file": "46-begin-commit-rollback.md",
+    "en": "BEGIN, COMMIT, ROLLBACK",
+    "group": "事务"
+  },
+  {
+    "id": 47,
+    "title": "用保存点局部回滚",
+    "intro": "一个导入任务已经写入了几行，下一行却违反了主键约束。保存点可以保留之前的成果，让你只撤销有问题的部分，修正数据后再提交。",
+    "points": [
+      "用 `SAVEPOINT` 在显式事务中设置标记。可以在不同步骤设置多个保存点。",
+      "`ROLLBACK TO` 撤销标记之后的修改并移除后来的保存点，目标保存点仍可继续使用。",
+      "`RELEASE SAVEPOINT` 放弃保存点，已写入的内容仍要等最外层事务提交才会生效。"
+    ],
+    "tip": "回到保存点后，先用查询检查当前状态。省略 `TO` 直接执行 `ROLLBACK`，整个事务都会被撤销。",
+    "setup": "",
+    "example": "-- 写入前三个编号，在 1 和 2 之后各设一个保存点\nBEGIN;\nDROP TABLE IF EXISTS sp_demo;\nCREATE TABLE sp_demo (id integer PRIMARY KEY);\n\nINSERT INTO sp_demo VALUES (1);\nSAVEPOINT after_one;\n\nINSERT INTO sp_demo VALUES (2);\nSAVEPOINT after_two;\n\nINSERT INTO sp_demo VALUES (3);\n\n-- 回到第二个保存点，撤销编号 3\nROLLBACK TO SAVEPOINT after_two;\n\nSELECT * FROM sp_demo ORDER BY id;\n\n-- 释放保存点，提交留下的两行\nRELEASE SAVEPOINT after_one;\n\nCOMMIT;",
+    "tasks": [
+      {
+        "title": "回到第一个点",
+        "prompt": "从已有的 1、2 开始，插入 3 后设置第一个保存点，插入 4 后再设置一个。插入 5 和 6，回到第一个点。",
+        "hint": "用 `ROLLBACK TO SAVEPOINT first_step`，然后查询并提交。",
+        "solution": "BEGIN;\nINSERT INTO sp_demo VALUES (3);\nSAVEPOINT first_step;\nINSERT INTO sp_demo VALUES (4);\nSAVEPOINT second_step;\nINSERT INTO sp_demo VALUES (5), (6);\nROLLBACK TO SAVEPOINT first_step;\nSELECT * FROM sp_demo ORDER BY id;\nCOMMIT;",
+        "expected": "只剩 1、2、3。编号 4 虽然在第二个保存点之前写入，但也在第一个保存点之后。"
+      },
+      {
+        "title": "从重复键恢复",
+        "prompt": "先插入编号 3 并设置保存点。故意再插入 3，出错后只退回保存点，改用编号 4 并提交。",
+        "hint": "关闭 psql 遇错即停，让预期的重复主键错误之后仍能执行 `ROLLBACK TO`。",
+        "solution": "BEGIN;\nINSERT INTO sp_demo VALUES (3);\nSAVEPOINT before_risk;\n\\set ON_ERROR_STOP off\nINSERT INTO sp_demo VALUES (3);\nROLLBACK TO SAVEPOINT before_risk;\n\\set ON_ERROR_STOP on\nINSERT INTO sp_demo VALUES (4);\nCOMMIT;\nSELECT * FROM sp_demo ORDER BY id;",
+        "expected": "中间的重复主键错误符合预期。回到保存点后事务恢复正常，最后得到 1、2、3、4。"
+      }
+    ],
+    "file": "47-savepoints.md",
+    "en": "Savepoints",
+    "group": "事务"
+  },
+  {
+    "id": 48,
+    "title": "普通视图与可更新视图",
+    "intro": "要反复查看每位客户的订单数量和消费总额，可以把关联、分组和求和保存成一个视图。再试试通过只显示 Alice 订单的简单视图修改底表。",
+    "points": [
+      "`CREATE VIEW` 保存查询定义。读取普通视图时会查询底表，通常无需手动刷新。",
+      "只涉及一张表且不含聚合等操作的简单视图，通常可以直接执行插入、更新或删除。",
+      "`WITH CHECK OPTION` 要求通过视图新增或修改的行仍然满足视图的筛选条件。"
+    ],
+    "tip": "`CREATE OR REPLACE VIEW` 需要保留已有列的名称、顺序和类型，可在末尾追加新列。",
+    "setup": "CREATE TABLE customers_example (id integer PRIMARY KEY, name text NOT NULL);\nCREATE TABLE orders_example (id integer PRIMARY KEY, customer_id integer, total numeric(10,2) NOT NULL);\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 汇总每个客户的订单，包含没有下单的客户\nCREATE OR REPLACE VIEW customer_orders AS\nSELECT c.id, c.name, count(o.id) AS order_count, COALESCE(sum(o.total), 0) AS total_spent\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nGROUP BY c.id, c.name;\n\nSELECT * FROM customer_orders WHERE total_spent > 0 ORDER BY total_spent DESC;\n\n-- 通过简单视图写入底表\nCREATE OR REPLACE VIEW alice_orders AS\nSELECT * FROM orders_example WHERE customer_id = 1;\n\nINSERT INTO alice_orders (id, customer_id, total) VALUES (10, 1, 99.00);\n\n-- 新行也必须符合 WHERE 条件\nCREATE OR REPLACE VIEW alice_orders_strict AS\nSELECT * FROM orders_example WHERE customer_id = 1\nWITH CHECK OPTION;\n\nSELECT viewname FROM pg_views WHERE schemaname = 'public' ORDER BY viewname;\nSELECT * FROM customer_orders ORDER BY id;",
+    "tasks": [
+      {
+        "title": "找出未下单客户",
+        "prompt": "创建一个只列出没有任何订单的客户的视图，再查询其中的客户姓名。",
+        "hint": "用 `LEFT JOIN` 保留未匹配的客户。用 `HAVING count(o.id) = 0` 检查有效订单数。",
+        "solution": "CREATE VIEW customers_without_orders AS\nSELECT c.id, c.name\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nGROUP BY c.id, c.name\nHAVING count(o.id) = 0;\n\nSELECT * FROM customers_without_orders ORDER BY id;",
+        "expected": "结果为 Bob 和 Carol。改用 `count(*)` 会把外连接补出的行也算进去。"
+      },
+      {
+        "title": "检查视图结构",
+        "prompt": "查看 customer_orders 视图的列名和类型，再查询它当前返回的数据。",
+        "hint": "先单独写一行 `\\d customer_orders`，再用 SQL 查询。",
+        "solution": "\\d customer_orders\nSELECT * FROM customer_orders ORDER BY id;",
+        "expected": "视图有客户编号、姓名、订单数、消费总额四列。示例插入一笔新订单后，Alice 共有 3 单。"
+      },
+      {
+        "title": "通过视图更新",
+        "prompt": "创建只包含客户 1 的可更新视图。通过它给第 1 笔订单增加 5 元，再从原始订单表查验。",
+        "hint": "视图只选一张表的原始列，附上 `WITH CHECK OPTION`。",
+        "solution": "CREATE VIEW customer_one AS\nSELECT id, customer_id, total FROM orders_example\nWHERE customer_id = 1 WITH CHECK OPTION;\n\nUPDATE customer_one SET total = total + 5 WHERE id = 1;\nSELECT * FROM orders_example WHERE id = 1;",
+        "expected": "底表中第 1 笔订单的金额从 50.00 变为 55.00。"
+      }
+    ],
+    "file": "48-create-view.md",
+    "en": "CREATE VIEW",
+    "group": "视图"
+  },
+  {
+    "id": 49,
+    "title": "物化视图与刷新",
+    "intro": "如果一份报表的聚合开销很大，而且允许数据延迟更新，可以把上次查询的结果存进物化视图。再写入几笔订单，比较刷新前后的消费总额。",
+    "points": [
+      "`CREATE MATERIALIZED VIEW` 保存查询和结果，底表改变时，已保存的结果不会自动改变。",
+      "`REFRESH MATERIALIZED VIEW` 重新运行原查询，常规刷新期间会阻塞其他会话读取。",
+      "`CONCURRENTLY` 允许读者继续查询，前提是视图已填充，并有覆盖所有行的普通列唯一索引。"
+    ],
+    "tip": "`pg_matviews` 的 `ispopulated` 表示视图可供查询。要看数据有多新，需要另外记录成功刷新的时间。",
+    "setup": "CREATE TABLE customers_example (id integer PRIMARY KEY, name text NOT NULL);\nCREATE TABLE orders_example (id integer PRIMARY KEY, customer_id integer, total numeric(10,2) NOT NULL);\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 保存查询结果，后续可直接读取\nDROP MATERIALIZED VIEW IF EXISTS customer_spend_mv;\nCREATE MATERIALIZED VIEW customer_spend_mv AS\nSELECT c.id              AS customer_id,\n       c.name            AS customer_name,\n       count(o.id)       AS order_count,\n       COALESCE(sum(o.total), 0) AS total_spent,\n       max(o.id)         AS last_order_id\nFROM customers_example c\nLEFT JOIN orders_example o ON o.customer_id = c.id\nGROUP BY c.id, c.name;\n\nSELECT * FROM customer_spend_mv ORDER BY total_spent DESC;\n\n-- 并发刷新需要能唯一确定每行的索引\nCREATE UNIQUE INDEX customer_spend_mv_pk ON customer_spend_mv (customer_id);\nCREATE INDEX customer_spend_mv_total_idx ON customer_spend_mv (total_spent);\n\nINSERT INTO orders_example VALUES (200, 1, 25.00);\n\n-- 新订单还没有反映到汇总中\nSELECT * FROM customer_spend_mv ORDER BY customer_id;\n\n-- 常规刷新与并发刷新\nREFRESH MATERIALIZED VIEW customer_spend_mv;\nREFRESH MATERIALIZED VIEW CONCURRENTLY customer_spend_mv;\n\nSELECT * FROM customer_spend_mv ORDER BY total_spent DESC;\n\nSELECT schemaname, matviewname, hasindexes, ispopulated\nFROM pg_matviews\nWHERE schemaname = 'public';",
+    "tasks": [
+      {
+        "title": "验证数据滞后",
+        "prompt": "给 Alice 增加 15 元和 20 元的两笔订单。先查物化视图，再刷新并重新查询。",
+        "hint": "按 `customer_id = 1` 查看 `order_count` 和 `total_spent`。",
+        "solution": "INSERT INTO orders_example VALUES (201, 1, 15), (202, 1, 20);\nSELECT * FROM customer_spend_mv WHERE customer_id = 1;\n\nREFRESH MATERIALIZED VIEW customer_spend_mv;\nSELECT * FROM customer_spend_mv WHERE customer_id = 1;",
+        "expected": "刷新前是 3 单、105.00，刷新后是 5 单、140.00。旧结果一直保留到刷新完成。"
+      },
+      {
+        "title": "在读取时刷新",
+        "prompt": "让 B 保持一个读取物化视图的事务。在 A 中给 Bob 增加订单并并发刷新，再回到 B 查看消费金额。",
+        "hint": "用 `-- @B` 开始读事务，切到 `-- @A` 执行 `REFRESH MATERIALIZED VIEW CONCURRENTLY`。",
+        "solution": "-- @B\nBEGIN ISOLATION LEVEL READ COMMITTED;\nSELECT * FROM customer_spend_mv WHERE customer_id = 2;\n-- @A\nINSERT INTO orders_example VALUES (203, 2, 17), (204, 2, 3);\nREFRESH MATERIALIZED VIEW CONCURRENTLY customer_spend_mv;\n-- @B\nSELECT * FROM customer_spend_mv WHERE customer_id = 2;\nCOMMIT;",
+        "expected": "B 持有读锁时 A 仍能刷新。B 再查时，Bob 的订单数从 0 变为 2，总额为 20.00。"
+      }
+    ],
+    "file": "49-materialized-views.md",
+    "en": "Materialized Views",
+    "group": "视图"
+  },
+  {
+    "id": 50,
+    "title": "函数与 PL/pgSQL",
+    "intro": "把反复出现的折扣公式写成 SQL 函数，可以像调用内置函数一样使用。遇到分支和循环，再用 PL/pgSQL。两种写法都可以返回单个值或一组记录。",
+    "points": [
+      "`RETURNS` 声明返回类型，`RETURNS TABLE` 定义结果列，函数体常用 `$$` 包起来。",
+      "`IMMUTABLE` 表示结果只取决于参数，`STABLE` 表示同一语句内相同输入得到相同结果。",
+      "`VOLATILE` 是默认级别。PL/pgSQL 还能用 `IF`、循环及 `RAISE NOTICE` 输出提示。"
+    ],
+    "tip": "读取订单表的函数会受数据变化影响，不能标记为 `IMMUTABLE`。计算固定折扣公式则很适合。",
+    "setup": "CREATE TABLE customers_example (id integer PRIMARY KEY, name text NOT NULL);\nCREATE TABLE orders_example (id integer PRIMARY KEY, customer_id integer, total numeric(10,2) NOT NULL);\nINSERT INTO customers_example VALUES (1, 'Alice'), (2, 'Bob'), (3, 'Carol');\nINSERT INTO orders_example VALUES (1, 1, 50), (2, 1, 30), (3, 99, 10);",
+    "example": "-- 给定输入，平方值固定\nCREATE OR REPLACE FUNCTION square(x integer)\nRETURNS integer\nLANGUAGE sql\nIMMUTABLE\nAS $$\n  SELECT x * x;\n$$;\n\nSELECT square(7) AS result;\n\n-- 返回多行订单，结果取决于当前表内容\nCREATE OR REPLACE FUNCTION recent_orders(min_total numeric)\nRETURNS TABLE (id integer, customer_id integer, total numeric)\nLANGUAGE sql\nSTABLE\nAS $$\n  SELECT id, customer_id, total\n  FROM orders_example\n  WHERE total >= min_total\n  ORDER BY id;\n$$;\n\nSELECT * FROM recent_orders(20);\n\n-- 用 PL/pgSQL 分支给订单分类\nCREATE OR REPLACE FUNCTION classify_total(total numeric)\nRETURNS text\nLANGUAGE plpgsql\nIMMUTABLE\nAS $$\nDECLARE\n  result text;\nBEGIN\n  IF total IS NULL THEN\n    result := 'unknown';\n  ELSIF total < 20 THEN\n    result := 'small';\n  ELSIF total < 100 THEN\n    result := 'medium';\n  ELSE\n    result := 'large';\n  END IF;\n  RETURN result;\nEND;\n$$;\n\nSELECT id, total, classify_total(total) AS bucket\nFROM orders_example\nORDER BY id;\n\n-- 在循环中输出提示消息并返回次数\nCREATE OR REPLACE FUNCTION ping(n integer)\nRETURNS integer\nLANGUAGE plpgsql\nAS $$\nDECLARE\n  i integer;\nBEGIN\n  FOR i IN 1..n LOOP\n    RAISE NOTICE 'ping %', i;\n  END LOOP;\n  RETURN n;\nEND;\n$$;\n\nSELECT ping(3);\n\nDROP FUNCTION IF EXISTS square(integer);\nDROP FUNCTION IF EXISTS recent_orders(numeric);\nDROP FUNCTION IF EXISTS classify_total(numeric);\nDROP FUNCTION IF EXISTS ping(integer);",
+    "tasks": [
+      {
+        "title": "计算九折价格",
+        "prompt": "定义一个不可变的 SQL 函数 discount(price, pct)，按百分数扣减价格。让每笔订单都打九折。结果保留两位小数。",
+        "hint": "两个参数都用 `numeric`。传入 10 表示减去原价的 10%。",
+        "solution": "CREATE FUNCTION discount(price numeric, pct numeric)\nRETURNS numeric LANGUAGE sql IMMUTABLE AS $$\n  SELECT round(price * (1 - pct / 100), 2);\n$$;\n\nSELECT id, total, discount(total, 10) AS discounted\nFROM orders_example ORDER BY id;",
+        "expected": "原价为 50、30 和 10 的订单，折后分别为 45、27 和 9。"
+      },
+      {
+        "title": "找出最大订单",
+        "prompt": "分别用 SQL 分组和 PL/pgSQL 循环返回每个客户的最大订单金额。比较两种结果和执行计划。",
+        "hint": "SQL 函数用 `max(total)`。循环版先遍历不同客户编号，用 `RETURN NEXT` 逐行输出。",
+        "solution": "CREATE FUNCTION biggest_sql()\nRETURNS TABLE (customer_id integer, largest numeric)\nLANGUAGE sql STABLE AS $$\n  SELECT o.customer_id, max(o.total)\n  FROM orders_example o GROUP BY o.customer_id;\n$$;\n\nCREATE FUNCTION biggest_loop()\nRETURNS TABLE (customer_id integer, largest numeric)\nLANGUAGE plpgsql STABLE AS $$\nDECLARE\n  target_id integer;\nBEGIN\n  FOR target_id IN SELECT DISTINCT o.customer_id FROM orders_example o LOOP\n    customer_id := target_id;\n    SELECT max(o.total) INTO largest\n    FROM orders_example o\n    WHERE o.customer_id IS NOT DISTINCT FROM target_id;\n    RETURN NEXT;\n  END LOOP;\nEND;\n$$;\n\nSELECT * FROM biggest_sql() ORDER BY customer_id;\nSELECT * FROM biggest_loop() ORDER BY customer_id;\nEXPLAIN ANALYZE SELECT * FROM biggest_sql();\nEXPLAIN ANALYZE SELECT * FROM biggest_loop();",
+        "expected": "两种写法都得到客户 1 的 50.00 和客户 99 的 10.00。循环版按客户重复查询，小样本耗时不宜直接外推。"
+      }
+    ],
+    "file": "50-functions-and-plpgsql.md",
+    "en": "Functions and PL/pgSQL",
+    "group": "存储逻辑"
+  },
+  {
+    "id": 51,
+    "title": "触发器与变更记录",
+    "intro": "一篇文章被编辑后，更新时间应自动变化，审计表也要留下一条记录。先写一个触发器函数，再用触发器把它绑定到指定表的写入事件。",
+    "points": [
+      "`BEFORE` 行级触发器可以先修改 `NEW`，插入或更新时返回 `NEW` 让写入继续。",
+      "`AFTER` 适合记录已经发生的行变更。`TG_OP` 表示操作，`OLD` 和 `NEW` 保存前后值。",
+      "`FOR EACH ROW` 对每行执行一次，`FOR EACH STATEMENT` 则对每条语句执行一次。"
+    ],
+    "tip": "触发器和触发它的写入处于同一个事务。写入回滚时，该触发器记录的审计行也一并回滚。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 建立文章表和审计记录表\nDROP TABLE IF EXISTS articles_example;\nDROP TABLE IF EXISTS articles_audit;\n\nCREATE TABLE articles_example (\n  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  title       text NOT NULL,\n  body        text NOT NULL,\n  created_at  timestamptz NOT NULL DEFAULT current_timestamp,\n  updated_at  timestamptz NOT NULL DEFAULT current_timestamp\n);\n\nCREATE TABLE articles_audit (\n  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  article_id  bigint NOT NULL,\n  action      text   NOT NULL,\n  by_user     text   NOT NULL DEFAULT current_user,\n  at          timestamptz NOT NULL DEFAULT current_timestamp,\n  old_row     jsonb,\n  new_row     jsonb\n);\n\n-- 在保存新行前补上更新时间\nCREATE OR REPLACE FUNCTION set_updated_at()\nRETURNS trigger\nLANGUAGE plpgsql\nAS $$\nBEGIN\n  NEW.updated_at := current_timestamp;\n  RETURN NEW;\nEND;\n$$;\n\nCREATE TRIGGER articles_updated_at\nBEFORE UPDATE ON articles_example\nFOR EACH ROW\nEXECUTE FUNCTION set_updated_at();\n\n-- 写入后记录操作类型、旧行和新行\nCREATE OR REPLACE FUNCTION audit_article_change()\nRETURNS trigger\nLANGUAGE plpgsql\nAS $$\nBEGIN\n  INSERT INTO articles_audit (article_id, action, old_row, new_row)\n  VALUES (\n    COALESCE(NEW.id, OLD.id),\n    TG_OP,\n    CASE WHEN TG_OP IN ('UPDATE', 'DELETE') THEN to_jsonb(OLD) END,\n    CASE WHEN TG_OP IN ('INSERT', 'UPDATE') THEN to_jsonb(NEW) END\n  );\n  RETURN NULL;\nEND;\n$$;\n\nCREATE TRIGGER articles_audit\nAFTER INSERT OR UPDATE OR DELETE ON articles_example\nFOR EACH ROW\nEXECUTE FUNCTION audit_article_change();\n\n-- 分别触发新增、修改和删除\nINSERT INTO articles_example (title, body) VALUES ('Hello', 'world');\nUPDATE articles_example SET body = 'edited world' WHERE title = 'Hello';\nDELETE FROM articles_example;\n\nSELECT * FROM articles_audit ORDER BY id;",
+    "tasks": [
+      {
+        "title": "自动更新时间",
+        "prompt": "给水果表加上更新时间列，复用示例的触发器函数。检查第 1 行，更新名称后再看时间。",
+        "hint": "给新列保留初始空值，把 `set_updated_at()` 绑定到 `BEFORE UPDATE`。",
+        "solution": "ALTER TABLE fruits ADD COLUMN updated_at timestamptz;\nCREATE TRIGGER fruits_updated_at\nBEFORE UPDATE ON fruits\nFOR EACH ROW EXECUTE FUNCTION set_updated_at();\n\nSELECT * FROM fruits WHERE id = 1;\nUPDATE fruits SET name = 'apricot' WHERE id = 1\nRETURNING id, name, updated_at;",
+        "expected": "第 1 行的更新时间从空值变为本次事务的开始时间。更新语句只指定了水果名称。"
+      },
+      {
+        "title": "自动转成大写",
+        "prompt": "为新插入的水果设置一个行级触发器，把名称统一转换成大写。插入 fig 并查看写入结果。",
+        "hint": "在 `BEFORE INSERT` 函数里改写 `NEW.name`，最后要返回 `NEW`。",
+        "solution": "CREATE FUNCTION uppercase_fruit() RETURNS trigger\nLANGUAGE plpgsql AS $$\nBEGIN\n  NEW.name := upper(NEW.name);\n  RETURN NEW;\nEND;\n$$;\nCREATE TRIGGER fruits_uppercase BEFORE INSERT ON fruits\nFOR EACH ROW EXECUTE FUNCTION uppercase_fruit();\n\nINSERT INTO fruits VALUES (6, 'fig') RETURNING *;",
+        "expected": "新记录的名称是 `FIG`。此前已经存在的水果保持原样。"
+      }
+    ],
+    "file": "51-triggers.md",
+    "en": "Triggers",
+    "group": "存储逻辑"
+  },
+  {
+    "id": 52,
+    "title": "全文检索",
+    "intro": "如果想找到同时谈到数据库与搜索的文章，可以先把文档拆成标准化的词，再把搜索要求编成查询条件。英文示例还会展示词形变化、短语匹配与相关性排序。",
+    "points": [
+      "`to_tsvector` 生成文档的词和位置信息，`to_tsquery` 生成查询，`@@` 判断匹配。",
+      "`websearch_to_tsquery` 接受引号、`OR` 和减号等搜索框语法，`ts_rank` 计算相关性。",
+      "生成列会随标题和正文更新，对它建立 `GIN` 索引可以加快查找匹配文档的过程。"
+    ],
+    "tip": "文档与查询应选用匹配的语言配置。这里使用 `english` 处理英文词形，其他语言的分词方式需要另行选择。",
+    "setup": "",
+    "example": "-- 先准备四篇短文\nDROP TABLE IF EXISTS docs_fts;\nCREATE TABLE docs_fts (\n  id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n  title text NOT NULL,\n  body  text NOT NULL\n);\n\nINSERT INTO docs_fts (title, body) VALUES\n  ('Postgres tips',    'PostgreSQL is a powerful relational database with full-text search built in.'),\n  ('SQL joins',        'Inner joins keep matching rows; left joins keep all left rows.'),\n  ('Indexing',         'B-tree indexes speed up equality and range queries. GIN indexes are great for arrays and text search.'),\n  ('Cats',             'Cats are not databases. This sentence exists to add noise.');\n\n-- 对照文档向量与查询条件\nSELECT to_tsvector('english', 'PostgreSQL has powerful full-text search') AS v;\nSELECT to_tsquery('english', 'powerful & search') AS q;\n\nSELECT title\nFROM docs_fts\nWHERE to_tsvector('english', title || ' ' || body) @@ to_tsquery('english', 'powerful & search');\n\nSELECT title\nFROM docs_fts\nWHERE to_tsvector('english', title || ' ' || body) @@ websearch_to_tsquery('english', 'index OR join -cats');\n\n-- 自动生成向量，并用 GIN 索引加速检索\nALTER TABLE docs_fts ADD COLUMN search_tsv tsvector\n  GENERATED ALWAYS AS (to_tsvector('english', title || ' ' || body)) STORED;\n\nCREATE INDEX docs_fts_search_idx ON docs_fts USING gin (search_tsv);\n\n-- 按相关性排序\nSELECT title, ts_rank(search_tsv, websearch_to_tsquery('english', 'database search')) AS rank\nFROM docs_fts\nWHERE search_tsv @@ websearch_to_tsquery('english', 'database search')\nORDER BY rank DESC;",
+    "tasks": [
+      {
+        "title": "添加并搜索文档",
+        "prompt": "写入两篇新文档，用搜索词 indexing 找到包含同一词干的文章。",
+        "hint": "只写入标题和正文，让 `search_tsv` 自动生成。用英文配置观察 index、indexes 和 indexing。",
+        "solution": "INSERT INTO docs_fts (title, body) VALUES\n  ('A new guide', 'An index makes lookups faster.'),\n  ('Reading plans', 'Inspect the cost of each scan.');\n\nSELECT title FROM docs_fts\nWHERE search_tsv @@ to_tsquery('english', 'indexing')\nORDER BY id;",
+        "expected": "可以找到新文档 A new guide 和已有的 Indexing。英文分词配置把这些词形归并到同一词干。"
+      },
+      {
+        "title": "短语和高亮",
+        "prompt": "增加两篇正文分别含 full text 和 full detailed text 的文档。只查按顺序相邻的 full 和 text，并高亮匹配片段。",
+        "hint": "`<->` 约束两个词的位置，用同一个查询表达式筛选和调用 `ts_headline`。",
+        "solution": "INSERT INTO docs_fts (title, body) VALUES\n  ('Close', 'Try full text search today.'),\n  ('Apart', 'Read the full detailed text today.');\n\nWITH q AS (SELECT to_tsquery('english', 'full <-> text') AS query)\nSELECT title, ts_headline('english', body, q.query) AS snippet\nFROM docs_fts CROSS JOIN q\nWHERE search_tsv @@ q.query ORDER BY id;",
+        "expected": "新文章 Close 命中，Apart 因多了一个词被排除。`<b>` 与 `</b>` 标记命中的文字。"
+      }
+    ],
+    "file": "52-full-text-search.md",
+    "en": "Full-Text Search",
+    "group": "全文检索"
+  },
+  {
+    "id": 53,
+    "title": "VACUUM 与 ANALYZE",
+    "intro": "修改一行会产生新的行版本，旧版本要等其他事务不再需要它才能清理。观察表里的失效行估计值，再看看数据分布变化后，查询计划的预估行数是否准确。",
+    "points": [
+      "常规 `VACUUM` 把可清理的空间留给表内复用，还承担防止事务编号回绕的维护工作。",
+      "`VACUUM FULL` 通过重写表压缩空间，期间需要独占锁，不适合频繁执行。",
+      "`ANALYZE` 收集列的分布统计。自动维护通常会执行这两类工作，大批量导入后也可手动分析。"
+    ],
+    "tip": "把 `VACUUM` 单独放在事务块外运行。`n_dead_tup` 只是估计值，统计延迟和其他事务都会影响它。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 每张用户表的维护记录和行数估计\nSELECT relname, n_live_tup, n_dead_tup,\n       last_vacuum, last_autovacuum,\n       last_analyze, last_autoanalyze\nFROM pg_stat_user_tables\nWHERE schemaname = 'public'\nORDER BY n_dead_tup DESC\nLIMIT 5;\n\n-- 分步回收可复用空间、刷新统计信息\nVACUUM (VERBOSE) fruits;\nANALYZE VERBOSE fruits;\n\n-- 合并执行两个维护步骤\nVACUUM ANALYZE fruits;\n\n-- 查看不同值数量、常见值和频率\nSELECT attname, n_distinct, most_common_vals, most_common_freqs\nFROM pg_stats\nWHERE schemaname = 'public' AND tablename = 'fruits';",
+    "tasks": [
+      {
+        "title": "查看失效行",
+        "prompt": "多次更新水果名称，用系统视图检查失效行的估计数。单独执行 VACUUM 后再看一次。",
+        "hint": "从 `pg_stat_user_tables` 取 `n_dead_tup`，同时查看 `last_vacuum` 判断维护是否发生。",
+        "solution": "UPDATE fruits SET name = upper(name);\nUPDATE fruits SET name = lower(name);\nUPDATE fruits SET name = name || '!';\nSELECT pg_stat_force_next_flush();\n\nSELECT n_dead_tup, last_vacuum\nFROM pg_stat_user_tables WHERE relname = 'fruits';\n\nVACUUM fruits;\nSELECT n_dead_tup, last_vacuum\nFROM pg_stat_user_tables WHERE relname = 'fruits';",
+        "expected": "维护后可清理的旧版本通常减少，最新的 8 条记录仍然存在。统计刷新时点会影响数值。"
+      },
+      {
+        "title": "校准预估行数",
+        "prompt": "让表里突然多出 2,000 个同名水果。分别在 ANALYZE 前后查看查询这个名称的执行计划。",
+        "hint": "对照扫描节点里预估 `rows` 和 `actual` 后的实际行数。",
+        "solution": "INSERT INTO fruits\nSELECT i, 'pear' FROM generate_series(1001, 3000) i;\n\nEXPLAIN ANALYZE SELECT * FROM fruits WHERE name = 'pear';\nANALYZE fruits;\nEXPLAIN ANALYZE SELECT * FROM fruits WHERE name = 'pear';",
+        "expected": "两次实际都找到 2,000 行。重新统计后，优化器通常能更准确地估算这个高频值。"
+      }
+    ],
+    "file": "53-vacuum-and-analyze.md",
+    "en": "VACUUM and ANALYZE",
+    "group": "维护与备份"
+  },
+  {
+    "id": 54,
+    "title": "备份与恢复",
+    "intro": "验证备份最可靠的办法是实际恢复一次。用练习库里的水果表做实验，先留一份归档，删除表后再还原，最后比较恢复全部内容和只恢复结构的区别。",
+    "points": [
+      "`pg_dump` 可导出单个数据库的一致快照。普通 SQL 文件用 `psql` 执行，自定义归档用 `pg_restore` 还原。",
+      "`--schema-only` 只处理结构，`--data-only` 只处理数据，也能按表或模式筛选。",
+      "自定义归档支持 `--list` 查看清单和 `--jobs` 并行恢复。集群角色等全局对象可用 `pg_dumpall` 另存。"
+    ],
+    "tip": "这些工具在命令行运行。本课用独占一行的标记来操作练习库。恢复前先确认目标库，清理已有对象会移除当前内容。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 下面是命令行参考，页面用单独一行的标记演示备份与恢复\n-- 普通 SQL 文件与自定义格式归档\n-- pg_dump --dbname=postgres --format=plain  --file=backup.sql\n-- pg_dump --dbname=postgres --format=custom --file=backup.dump\n--\n-- pg_dump --schema-only --dbname=postgres --file=schema.sql\n-- pg_dump --data-only   --dbname=postgres --file=data.sql\n--\n-- pg_dump --table=fruits --table=orders_example --dbname=postgres --file=subset.sql\n-- pg_dump --schema=app --dbname=postgres --file=app_schema.dump --format=custom\n--\n-- pg_restore --dbname=postgres --jobs=4 --clean --if-exists backup.dump\n-- psql --dbname=postgres --file=backup.sql\n--\n-- pg_dumpall --file=cluster.sql               -- 所有数据库及角色\n-- pg_dumpall --globals-only --file=roles.sql  -- 角色和表空间等全局对象\nSELECT '在练习中试试备份和恢复' AS note;\nSELECT count(*) AS original_rows FROM fruits;",
+    "tasks": [
+      {
+        "title": "删表后恢复",
+        "prompt": "先保存练习库，再删除水果表并验证表已不存在。完整恢复后重新统计水果数量。",
+        "hint": "用 `-- @dump` 归档，`-- @restore` 完整还原。`to_regclass` 可以检查表是否存在。",
+        "solution": "-- @dump\nDROP TABLE fruits;\nSELECT to_regclass('public.fruits') AS after_drop;\n-- @restore\nSELECT count(*) AS restored_rows FROM fruits;",
+        "expected": "删表后查到的对象名为空，恢复后水果表再次存在，且有 8 行。"
+      },
+      {
+        "title": "查看归档清单",
+        "prompt": "生成归档，再列出归档里的对象。找一找 fruits 的表定义和表数据。",
+        "hint": "在 `-- @dump` 下一行写 `-- @list`，对应命令行的 `pg_restore --list backup.dump`。",
+        "solution": "-- @dump\n-- @list",
+        "expected": "在清单中可以区分表定义和表数据。两部分可以独立恢复。"
+      },
+      {
+        "title": "仅恢复结构",
+        "prompt": "备份后，在清空的练习环境里仅重建表结构。检查列名、类型和记录数。",
+        "hint": "使用 `-- @schema` 表示只恢复结构，再从 `information_schema.columns` 验证。",
+        "solution": "-- @dump\n-- @schema\nSELECT column_name, data_type\nFROM information_schema.columns\nWHERE table_schema = 'public' AND table_name = 'fruits'\nORDER BY ordinal_position;\nSELECT count(*) AS restored_rows FROM fruits;",
+        "expected": "表中有 integer 类型的 id 和 text 类型的 name 两列，行数为 0。"
+      }
+    ],
+    "file": "54-pg-dump-and-restore.md",
+    "en": "pg_dump and pg_restore",
+    "group": "维护与备份"
+  },
+  {
+    "id": 55,
+    "title": "角色、授权与行级安全",
+    "intro": "一位报表读者只需要查数据，不应修改订单。进一步，如果他只服务一个租户，还可以用行级安全策略控制能读到哪些记录。切换角色来验证权限。",
+    "points": [
+      "有 `LOGIN` 权限的角色可以登录。`SET ROLE` 切换当前角色，`RESET ROLE` 恢复原来的身份。",
+      "模式的 `USAGE` 允许访问其中的对象名，表上的读写权限还需用 `GRANT` 授予或用 `REVOKE` 撤销。",
+      "开启行级安全后，`CREATE POLICY` 用条件限制普通角色可见的行。表所有者通常绕过这层检查。"
+    ],
+    "tip": "本课用可切换的自定义参数演示筛选原理。实际应用必须从可信身份确定租户，不能让访问者自行选择租户。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "SELECT current_user, session_user;\n\n-- 给一组角色授予权限。真实终端的写法留作参考\n-- CREATE ROLE app_read NOLOGIN;\n-- CREATE ROLE alice NOLOGIN IN ROLE app_read;\n-- CREATE ROLE app_write NOLOGIN;\n-- GRANT USAGE ON SCHEMA public TO app_read;\n-- GRANT SELECT ON ALL TABLES IN SCHEMA public TO app_read;\n-- ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO app_read;\n-- GRANT app_read TO app_write;\n-- GRANT INSERT, UPDATE, DELETE ON fruits TO app_write;\n-- REVOKE INSERT ON fruits FROM app_write;\n\nSELECT grantee, privilege_type\nFROM information_schema.role_table_grants\nWHERE table_name = 'fruits' AND grantee = current_user;\n\n-- 用普通只读角色测试行级策略\n-- 练习库已预建 app_read 角色\nGRANT USAGE ON SCHEMA public TO app_read;\nCREATE TABLE tenant_docs (\n  id integer PRIMARY KEY,\n  tenant text NOT NULL,\n  content text NOT NULL\n);\nINSERT INTO tenant_docs VALUES (1, 'acme', 'hello'), (2, 'globex', 'world');\nGRANT SELECT ON tenant_docs TO app_read;\nALTER TABLE tenant_docs ENABLE ROW LEVEL SECURITY;\nCREATE POLICY tenant_isolation ON tenant_docs\n  USING (tenant = current_setting('app.tenant', true));\n\nSET ROLE app_read;\nSET app.tenant TO 'acme';\nSELECT * FROM tenant_docs;\nSET app.tenant TO 'globex';\nSELECT * FROM tenant_docs;\nRESET ROLE;\nRESET app.tenant;",
+    "tasks": [
+      {
+        "title": "验证只读权限",
+        "prompt": "准备只读角色 fruit_reader，授予水果表查询权限。切换角色，实际读取数据并尝试插入一行。",
+        "hint": "练习库代为准备 `NOLOGIN` 角色。通过 `SET ROLE` 切换身份，用异常处理捕获预期的权限拒绝，再核对行数。",
+        "solution": "-- 页面会确保这个练习角色可用\nCREATE ROLE fruit_reader NOLOGIN;\nGRANT USAGE ON SCHEMA public TO fruit_reader;\nGRANT SELECT ON fruits TO fruit_reader;\n\nSET ROLE fruit_reader;\nSELECT current_user, count(*) AS readable_rows FROM fruits;\nSELECT has_table_privilege('fruits', 'INSERT') AS can_insert;\nDO $$\nBEGIN\n  INSERT INTO fruits VALUES (6, 'fig');\nEXCEPTION WHEN insufficient_privilege THEN\n  RAISE NOTICE '符合预期，当前角色不能写入';\nEND;\n$$;\nRESET ROLE;\nSELECT count(*) AS rows_after_test FROM fruits;",
+        "expected": "只读角色能查到 8 行，插入权限为假。写入被拒绝，切回原角色后仍是 8 行。"
+      },
+      {
+        "title": "按租户隔离",
+        "prompt": "新建一张包含两个租户订单的表，启用行级安全并添加策略。切换到普通读者，分别以两个租户的设置查询。",
+        "hint": "用 `current_setting` 读取租户参数，在 `USING` 中与当前行的租户列比较。",
+        "solution": "CREATE TABLE tenant_orders (id integer, tenant text, total numeric);\nINSERT INTO tenant_orders VALUES (1, 'acme', 15), (2, 'globex', 36);\nGRANT SELECT ON tenant_orders TO app_read;\n\nALTER TABLE tenant_orders ENABLE ROW LEVEL SECURITY;\nCREATE POLICY tenant_filter ON tenant_orders\n  USING (tenant = current_setting('app.tenant', true));\n\nSET ROLE app_read;\nSET app.tenant TO 'acme';\nSELECT * FROM tenant_orders;\nSET app.tenant TO 'globex';\nSELECT * FROM tenant_orders;\nRESET ROLE;\nRESET app.tenant;",
+        "expected": "第一次只能看到 acme 的 15，第二次只能看到 globex 的 36。查询语句没有显式写 `WHERE`。"
+      }
+    ],
+    "file": "55-roles-and-grant.md",
+    "en": "Roles and GRANT",
+    "group": "权限与安全"
+  },
+  {
+    "id": 56,
+    "title": "psql 元命令",
+    "intro": "在终端里，查看有哪些表、检查列类型、翻阅语法都能用反斜杠开头的快捷命令完成。先从 SQL 查询系统目录，再试试对应的 psql 写法。",
+    "points": [
+      "`\\dt` 列出表，`\\d 表名` 检查结构，`\\df` 搜索函数，`\\h` 查阅 SQL 语法。",
+      "`\\x` 切换纵向展示，`\\timing` 显示耗时，`\\o` 把后续查询结果定向到文件。",
+      "元命令由 `psql` 客户端解析，交互终端以及 `psql -f` 执行的脚本都能使用。"
+    ],
+    "tip": "让元命令各占一行，末尾无需分号。练习页面只提供课程使用的部分命令，完整选项可在 psql 里用 `\\?` 查看。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 用系统目录查询与 psql 快捷命令类似的信息\n\n-- 数据库列表，对照 \\l\nSELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname;\n\n-- 用户模式，对照 \\dn\nSELECT nspname FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname <> 'information_schema' ORDER BY nspname;\n\n-- public 下的表，对照 \\dt\nSELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename LIMIT 5;\n\n-- 角色，对照 \\du\nSELECT rolname, rolsuper, rolcanlogin FROM pg_roles ORDER BY rolname LIMIT 5;\n\n-- 扩展，对照 \\dx\nSELECT extname, extversion FROM pg_extension ORDER BY extname;\n\n-- 当前连接信息\nSELECT current_database(), current_user, current_schema();",
+    "tasks": [
+      {
+        "title": "检查表与函数",
+        "prompt": "列出表，检查 fruits 的列，再查找名称包含 agg 的函数，最后打开 SELECT 的语法帮助。",
+        "hint": "用 `*agg*` 作为 `\\df` 的名称模式，查看 SQL 语法用 `\\h`。",
+        "solution": "\\dt\n\\d fruits\n\\df *agg*\n\\h SELECT",
+        "expected": "可以依次看到表清单、水果表的两列、匹配的函数和 SELECT 的语法说明。"
+      },
+      {
+        "title": "纵向查看宽表",
+        "prompt": "打开扩展显示，从 pg_indexes 中取一条记录，查看各字段后切回普通模式。",
+        "hint": "在 SQL 前后各执行一次 `\\x`。",
+        "solution": "\\x\nSELECT * FROM pg_indexes LIMIT 1;\n\\x",
+        "expected": "同一条记录的字段逐行排列，较长的索引定义更容易阅读。"
+      },
+      {
+        "title": "保存查询结果",
+        "prompt": "把水果表的查询结果输出到 out.txt，关闭重定向后再执行一次计数查询。",
+        "hint": "`\\o out.txt` 之后的结果会写入文件。单独执行 `\\o` 恢复页面输出。",
+        "solution": "\\o out.txt\nSELECT * FROM fruits ORDER BY id;\n\\o\nSELECT count(*) AS fruit_count FROM fruits;",
+        "expected": "文件收录水果明细，恢复输出后能在页面中看到计数 8。"
+      }
+    ],
+    "file": "56-psql-meta-commands.md",
+    "en": "psql Meta-commands",
+    "group": "进阶工具"
+  },
+  {
+    "id": 57,
+    "title": "用 COPY 批量导入导出",
+    "intro": "把水果表导出为带表头的 CSV，再把文件读进一张临时表，核对记录数和内容。这个流程也适合先检查外部数据，再决定哪些行写入正式表。",
+    "points": [
+      "`COPY ... TO STDOUT` 把结果送到当前连接，`COPY ... FROM STDIN` 通过连接接收数据。",
+      "`COPY` 直接指定路径时由服务器访问文件，`\\copy` 则通过客户端读写本地文件。",
+      "`FORMAT csv` 配合 `HEADER true` 处理表头，`DELIMITER` 和 `QUOTE` 可指定分隔符及引号。"
+    ],
+    "tip": "`COPY FROM` 会触发目标表的触发器并检查约束。若需先清洗或去重，可先导入临时表，再分步写入目标表。",
+    "setup": "CREATE TABLE fruits (id integer, name text);\nINSERT INTO fruits VALUES (1, 'apple'), (2, 'banana'), (3, 'cherry'), (4, 'date'),\n  (5, 'elderberry'), (101, 'fruit_1'), (102, 'fruit_2'), (103, 'fruit_3');",
+    "example": "-- 将查询结果输出为带列名的 CSV\nCOPY (SELECT id, name FROM fruits ORDER BY id)\nTO STDOUT WITH (FORMAT csv, HEADER true);\n\n-- 服务端文件导入的语法示意\n-- COPY fruits FROM '/srv/data/fruits.csv' WITH (FORMAT csv, HEADER true);\n\n-- 客户端导入的语法示意\n-- \\copy fruits FROM 'out.csv' WITH (FORMAT csv, HEADER true)",
+    "tasks": [
+      {
+        "title": "导出后重新导入",
+        "prompt": "把水果按编号导出到 out.csv，保留列名。创建临时表 fruits_stage，读回文件并比较两张表的行数。",
+        "hint": "两条 `\\copy` 命令都要带上 `FORMAT csv, HEADER true`，每条写在单独一行。",
+        "solution": "\\copy (SELECT id, name FROM fruits ORDER BY id) TO 'out.csv' WITH (FORMAT csv, HEADER true)\nCREATE TEMP TABLE fruits_stage (id integer, name text);\n\\copy fruits_stage FROM 'out.csv' WITH (FORMAT csv, HEADER true)\n\nSELECT (SELECT count(*) FROM fruits) AS original_rows,\n       (SELECT count(*) FROM fruits_stage) AS imported_rows;\nSELECT * FROM fruits_stage ORDER BY id;",
+        "expected": "原表与临时表各有 8 行，表头没有进入数据。明细从 apple 到 fruit_3，与导出的顺序一致。"
+      }
+    ],
+    "file": "57-copy.md",
+    "en": "COPY",
+    "group": "进阶工具"
+  }
+]

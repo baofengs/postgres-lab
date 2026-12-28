@@ -1,0 +1,665 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  Plus,
+  Trash2,
+  X,
+  Search,
+  Eye,
+  EyeOff,
+  Check,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  LoaderCircle,
+  SlidersHorizontal,
+  ListFilter,
+  Plug,
+  LockKeyhole,
+  Cloud,
+  Copy,
+  Server,
+} from 'lucide-react'
+import { agentRequest, pages } from './chat.mjs'
+import './model-settings.css'
+
+const protocols = {
+  openai: { label: 'OpenAI 兼容', url: 'https://api.openai.com/v1', hint: 'Chat Completions' },
+  responses: { label: 'OpenAI Responses', url: 'https://api.openai.com/v1', hint: 'Responses' },
+  anthropic: { label: 'Anthropic', url: 'https://api.anthropic.com/v1', hint: 'Messages' },
+}
+const blank = (p) => ({
+  id: p?.id,
+  name: p?.name ?? '',
+  protocol: p?.protocol ?? 'openai',
+  baseUrl: p?.baseUrl ?? '',
+  model: p?.model ?? '',
+  contextSize: String(p?.contextSize ?? 32768),
+  key: '',
+  clearKey: false,
+  persist: Boolean(p?.persist),
+})
+
+export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toast }) {
+  const [draft, setDraft] = useState(() =>
+    blank(profiles.find((p) => p.id === currentId) ?? profiles[0]),
+  )
+  const [search, setSearch] = useState('')
+  const [visible, setVisible] = useState(false)
+  const [status, setStatus] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [models, setModels] = useState([])
+  const [showList, setShowList] = useState(false)
+  const [term, setTerm] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const dialog = useRef(null),
+    request = useRef(null),
+    picker = useRef(null),
+    nameInput = useRef(null)
+  const original = profiles.find((p) => p.id === draft.id)
+  const locked = original?.readOnly
+  const initial = blank(original)
+  const dirty = Object.keys(initial).some((k) => initial[k] !== draft[k])
+  const endpointChanged =
+    original?.hasKey &&
+    (draft.baseUrl.trim() !== initial.baseUrl || draft.protocol !== initial.protocol)
+  const oldKey = original?.hasKey && !draft.clearKey
+  const filtered = profiles.filter((p) =>
+    [p.name, p.model, p.baseUrl].join(' ').toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  const matched = models.filter((m) => m.toLowerCase().includes(term.trim().toLowerCase()))
+  function edit(patch) {
+    setDraft((prev) => ({ ...prev, ...patch }))
+    setStatus(null)
+    if ('baseUrl' in patch || 'protocol' in patch || 'key' in patch || 'clearKey' in patch) {
+      setModels([])
+      setShowList(false)
+    }
+  }
+  function openProfile(profile) {
+    setDraft(blank(profile))
+    setSearch('')
+    setTerm('')
+    setModels([])
+    setShowList(false)
+    setVisible(false)
+    setStatus(null)
+    setConfirm(null)
+    requestAnimationFrame(() => {
+      dialog.current?.querySelector('.ms-fields')?.scrollTo(0, 0)
+      if (!profile || !profile.id) nameInput.current?.focus()
+    })
+  }
+  function navigate(profile) {
+    if (profile !== null && profile?.id === draft.id) return
+    if (dirty && !busy) return setConfirm({ action: 'discard', profile })
+    if (profile === null) onClose()
+    else openProfile(profile)
+  }
+  useEffect(() => {
+    const previous = document.activeElement
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    if (nameInput.current && !nameInput.current.disabled) nameInput.current.focus()
+    else dialog.current?.focus()
+    return () => {
+      request.current?.abort()
+      document.body.style.overflow = overflow
+      previous?.focus?.({ preventScroll: true })
+    }
+  }, [])
+  useEffect(() => {
+    const key = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        e.stopPropagation()
+        dialog.current?.querySelector('.ms-search input')?.focus()
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (showList) setShowList(false)
+        else if (confirm) setConfirm(null)
+        else if (busy) request.current?.abort()
+        else navigate(null)
+      }
+      if (e.key === 'Tab' && dialog.current) {
+        const items = Array.from(
+          dialog.current.querySelectorAll(
+            'button:not(:disabled), input:not(:disabled), select:not(:disabled)',
+          ),
+        ).filter((el) => el.offsetParent)
+        if (!items.length) return
+        const to = e.shiftKey ? items.at(-1) : items[0]
+        if (
+          document.activeElement === (e.shiftKey ? items[0] : items.at(-1)) ||
+          !items.includes(document.activeElement)
+        ) {
+          e.preventDefault()
+          to.focus()
+        }
+      }
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  })
+  useEffect(() => {
+    if (!showList) return
+    const focus = picker.current?.querySelector('input')
+    focus?.focus({ preventScroll: true })
+    picker.current?.scrollIntoView({ block: 'nearest' })
+  }, [showList])
+  function invalid(text) {
+    setStatus({ type: 'error', text })
+  }
+  async function run(action) {
+    if (busy || (confirm && action !== 'delete')) return
+    if (action === 'save' && (locked || (original && !dirty))) {
+      onUpdate(profiles, original.id)
+      onClose()
+      toast('已切换到 ' + original.name)
+      return
+    }
+    const body = {
+      ...draft,
+      name: draft.name.trim() || draft.model.trim().slice(0, 100),
+      baseUrl: draft.baseUrl.trim(),
+      model: draft.model.trim(),
+      contextSize: Number(draft.contextSize),
+    }
+    if (!body.key.trim()) delete body.key
+    else body.key = body.key.trim()
+    if (action !== 'delete') {
+      if (!body.baseUrl) return invalid('请填写网关地址。')
+      try {
+        const url = new URL(body.baseUrl)
+        if (pages && url.protocol !== 'https:') return invalid('在线版只支持 HTTPS 网关。')
+        if (
+          !['https:', 'http:'].includes(url.protocol) ||
+          url.username ||
+          url.password ||
+          url.search ||
+          url.hash
+        )
+          throw Error()
+      } catch {
+        return invalid(
+          pages
+            ? '请使用完整的 HTTPS 地址，密钥请单独填写。'
+            : '请使用完整的 HTTP 或 HTTPS 地址，密钥请单独填写。',
+        )
+      }
+      if (endpointChanged && !body.key && !body.clearKey)
+        return invalid('网关或协议已变化。请重新输入密钥，或点「清除」改为无密钥连接。')
+      if (action !== 'models' && !body.model) return invalid('请填写模型 ID，或从模型列表中选取。')
+      if (
+        !Number.isInteger(body.contextSize) ||
+        body.contextSize < 4096 ||
+        body.contextSize > 2000000
+      )
+        return invalid('上下文长度须为 4,096 至 2,000,000 之间的整数。')
+    }
+    setStatus(null)
+    setBusy(action)
+    setShowList(false)
+    setConfirm(null)
+    const ctl = new AbortController()
+    request.current = ctl
+    try {
+      const data = await agentRequest(
+        action,
+        action === 'delete' ? { id: draft.id } : body,
+        ctl.signal,
+      )
+      if (action === 'models') {
+        const names = [...new Set(data.models.filter((m) => typeof m === 'string' && m))]
+        setTerm('')
+        setModels(names)
+        setShowList(!!names.length)
+        if (!names.length) invalid('接口没有返回可用模型。仍可手动输入模型 ID。')
+      } else if (action === 'test') {
+        setStatus({ type: 'ok', text: data.message || '连接成功，模型已响应。' })
+      } else if (action === 'delete') {
+        const selected = data.profiles.find((p) => p.id === currentId) ?? data.profiles[0]
+        onUpdate(data.profiles, selected?.id || '')
+        openProfile(selected)
+        setStatus({ type: 'ok', text: '已删除配置。' })
+      } else {
+        onUpdate(data.profiles, data.profile.id)
+        onClose()
+        toast('已启用 ' + data.profile.name)
+      }
+    } catch (e) {
+      if (!ctl.signal.aborted)
+        invalid(e.code ? e.message : '连接失败，请检查网关地址和网络后重试。')
+    } finally {
+      request.current = null
+      setBusy('')
+    }
+  }
+  const loadModels = () => {
+    if (models.length) {
+      setTerm('')
+      setShowList(!showList)
+    } else run('models')
+  }
+  return createPortal(
+    <div
+      className="ms-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) navigate(null)
+      }}
+    >
+      <section
+        role="dialog"
+        ref={dialog}
+        tabIndex={-1}
+        aria-modal="true"
+        aria-labelledby="ms-heading"
+        className="ms-dialog"
+      >
+        <header>
+          <span className="ms-logo">
+            <SlidersHorizontal size={19} />
+          </span>
+          <h2 id="ms-heading">模型设置</h2>
+          <button
+            className="ms-icon ms-close"
+            aria-label="关闭模型设置"
+            onClick={() => (busy ? request.current?.abort() : navigate(null))}
+          >
+            <X />
+          </button>
+        </header>
+        <div className="ms-body">
+          <aside className="ms-side">
+            <div className="ms-aside-head">
+              <span>我的配置 · {profiles.length}</span>
+              <button disabled={!!busy || !draft.id} onClick={() => navigate(undefined)}>
+                <Plus />
+                新增
+              </button>
+            </div>
+            {profiles.length > 0 && (
+              <label className="ms-search">
+                <Search />
+                <input
+                  value={search}
+                  placeholder="搜索配置或模型"
+                  aria-label="搜索配置或模型"
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+            )}
+            <div className="ms-list overflow">
+              {!draft.id && (
+                <button className="ms-choice chosen" disabled>
+                  <Server />
+                  <span>
+                    <b>{draft.name || '新配置'}</b>
+                    <small>{draft.model || '待保存'}</small>
+                  </span>
+                </button>
+              )}
+              {filtered.map((p) => (
+                <button
+                  key={p.id}
+                  className={'ms-choice' + (draft.id === p.id ? ' chosen' : '')}
+                  disabled={!!busy}
+                  title={p.name + ' · ' + p.model}
+                  onClick={() => navigate(p)}
+                >
+                  {p.readOnly ? <LockKeyhole /> : <Cloud />}
+                  <span>
+                    <b>{p.name}</b>
+                    <small>{p.model}</small>
+                  </span>
+                  {p.id === currentId && <i title="正在使用" aria-label="正在使用" />}
+                </button>
+              ))}
+              {!!search && !filtered.length && <div className="ms-none">没有匹配的配置</div>}
+            </div>
+          </aside>
+          <div className="ms-mobile">
+            <select
+              value={draft.id || ''}
+              disabled={!!busy}
+              aria-label="切换配置"
+              onChange={(e) => navigate(profiles.find((p) => p.id === e.target.value))}
+            >
+              {!draft.id && <option value="">新配置</option>}
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.id === currentId ? ' · 正在使用' : ''}
+                </option>
+              ))}
+            </select>
+            <button
+              className="secondary"
+              disabled={!!busy || !draft.id}
+              onClick={() => navigate(undefined)}
+            >
+              <Plus />
+              新增
+            </button>
+          </div>
+          <form
+            autoComplete="off"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault()
+              run('save')
+            }}
+          >
+            <div className="ms-fields overflow">
+              <div className="ms-grid">
+                <label>
+                  <span>配置名称</span>
+                  <input
+                    autoComplete="off"
+                    ref={nameInput}
+                    value={draft.name}
+                    disabled={!!busy || locked}
+                    placeholder="默认使用模型 ID"
+                    maxLength={100}
+                    onChange={(e) => edit({ name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  <span>接口协议</span>
+                  <div className="ms-control">
+                    <select
+                      value={draft.protocol}
+                      disabled={!!busy || locked}
+                      onChange={(e) => edit({ protocol: e.target.value })}
+                    >
+                      {Object.entries(protocols).map(([id, p]) => (
+                        <option key={id} value={id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown />
+                  </div>
+                </label>
+              </div>
+              <label>
+                <span>
+                  网关地址 <small>Base URL</small>
+                </span>
+                <input
+                  type="url"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  placeholder={protocols[draft.protocol].url}
+                  disabled={!!busy || locked}
+                  value={draft.baseUrl}
+                  onChange={(e) => edit({ baseUrl: e.target.value })}
+                />
+                <em>
+                  {pages
+                    ? '浏览器会直连网关。请使用可信且允许跨域（CORS）的 HTTPS 接口。'
+                    : '可填版本路径或完整的 ' + protocols[draft.protocol].hint + ' 接口地址。'}
+                </em>
+              </label>
+              <div>
+                <div className="ms-field-heading">
+                  <label htmlFor="ms-key">
+                    API Key <small>可选</small>
+                  </label>
+                  {!locked && (oldKey || draft.clearKey || draft.key) && (
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        edit({ key: '', clearKey: !!original?.hasKey && !draft.clearKey })
+                        setVisible(false)
+                      }}
+                    >
+                      {draft.clearKey ? '沿用原密钥' : '清除'}
+                    </button>
+                  )}
+                </div>
+                <div className="ms-control">
+                  <input
+                    id="ms-key"
+                    type={visible ? 'text' : 'password'}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoComplete="new-password"
+                    disabled={!!busy || locked}
+                    value={draft.key}
+                    placeholder={
+                      oldKey
+                        ? endpointChanged
+                          ? '网关已更改，请重新输入'
+                          : '已设置，留空沿用原密钥'
+                        : draft.clearKey
+                          ? '保存后将移除原密钥'
+                          : '网关无需认证时可留空'
+                    }
+                    onChange={(e) => edit({ key: e.target.value, clearKey: false })}
+                  />
+                  <button
+                    type="button"
+                    title={visible ? '隐藏新密钥' : '显示新密钥'}
+                    disabled={!draft.key}
+                    onClick={() => setVisible(!visible)}
+                  >
+                    {visible ? <EyeOff /> : <Eye />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <div className="ms-field-heading">
+                  <label htmlFor="ms-model">模型 ID</label>
+                  {!locked && (
+                    <button
+                      type="button"
+                      aria-expanded={showList}
+                      disabled={!!busy}
+                      onClick={loadModels}
+                    >
+                      {busy === 'models' ? <LoaderCircle className="spin" /> : <ListFilter />}
+                      {models.length ? '选择模型 (' + models.length + ')' : '获取模型列表'}
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="ms-model"
+                  disabled={!!busy || locked}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  placeholder="手动填写或从列表中选择"
+                  value={draft.model}
+                  onChange={(e) => edit({ model: e.target.value })}
+                />
+                {showList && (
+                  <div ref={picker} className="ms-picker">
+                    <label className="ms-search">
+                      <Search />
+                      <input
+                        value={term}
+                        aria-label="搜索模型 ID"
+                        placeholder="搜索模型 ID"
+                        onChange={(e) => setTerm(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            if (matched.length) {
+                              edit({ model: matched[0] })
+                              setShowList(false)
+                            }
+                          }
+                        }}
+                      />
+                      <button type="button" title="关闭列表" onClick={() => setShowList(false)}>
+                        <X />
+                      </button>
+                    </label>
+                    <div className="overflow">
+                      {matched.slice(0, 150).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => {
+                            edit({ model: m })
+                            setShowList(false)
+                          }}
+                        >
+                          <span>{m}</span>
+                          {m === draft.model && <Check />}
+                        </button>
+                      ))}
+                      {!matched.length && (
+                        <div className="ms-none">未匹配到模型，可以手动输入。</div>
+                      )}
+                      {matched.length > 150 && (
+                        <div className="ms-none">仅显示前 150 项，请缩小搜索范围。</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <label>
+                <span>
+                  上下文长度 <small>tokens</small>
+                </span>
+                <input
+                  type="number"
+                  min={4096}
+                  max={2000000}
+                  inputMode="numeric"
+                  value={draft.contextSize}
+                  disabled={!!busy || locked}
+                  onChange={(e) => edit({ contextSize: e.target.value })}
+                />
+                <em>按模型可用上限填写。过长的历史和引用将自动精简。</em>
+              </label>
+              {pages ? (
+                <div className="ms-note">
+                  <LockKeyhole />
+                  <span>
+                    配置和密钥仅保存在当前页面内存中。刷新或关闭页面后需重新填写。建议使用临时、限额密钥。
+                  </span>
+                </div>
+              ) : locked ? (
+                <div className="ms-note">
+                  <LockKeyhole />
+                  <span>由开发者预设，只读。可复制配置后填写自己的密钥。</span>
+                </div>
+              ) : (
+                <div className="ms-saving">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={draft.persist}
+                      disabled={!!busy}
+                      onChange={(e) => edit({ persist: e.target.checked })}
+                    />
+                    重启后保留此配置
+                  </label>
+                  <em>
+                    {draft.persist
+                      ? '配置和密钥将明文保存在仅当前用户可读的本机文件中。'
+                      : '仅保存在本次服务内存中。关闭服务后需重新配置。'}
+                  </em>
+                </div>
+              )}
+            </div>
+            {status && (
+              <div className={'ms-message ms-' + status.type} role="status">
+                {status.type === 'ok' ? <CircleCheck /> : <CircleAlert />}
+                <span>{status.text}</span>
+              </div>
+            )}
+            <footer>
+              {confirm ? (
+                <div className="ms-confirm">
+                  <span>
+                    {confirm.action === 'delete' ? '删除这份模型配置？' : '放弃尚未保存的更改？'}
+                  </span>
+                  <button type="button" onClick={() => setConfirm(null)}>
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="ms-delete"
+                    onClick={() => {
+                      if (confirm.action === 'delete') run('delete')
+                      else if (confirm.profile === null) onClose()
+                      else openProfile(confirm.profile)
+                    }}
+                  >
+                    {confirm.action === 'delete' ? '确认删除' : '放弃更改'}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {locked ? (
+                    <button
+                      type="button"
+                      disabled={!!busy}
+                      className="ms-clone"
+                      onClick={() =>
+                        openProfile({
+                          ...original,
+                          id: undefined,
+                          name: draft.name + ' 副本',
+                          persist: false,
+                        })
+                      }
+                    >
+                      <Copy />
+                      复制配置
+                    </button>
+                  ) : (
+                    original && (
+                      <button
+                        type="button"
+                        className="ms-delete"
+                        disabled={!!busy}
+                        onClick={() => setConfirm({ action: 'delete' })}
+                      >
+                        <Trash2 />
+                        删除
+                      </button>
+                    )
+                  )}
+                  <div className="ms-actions">
+                    {busy ? (
+                      <button
+                        type="button"
+                        onClick={() => request.current?.abort()}
+                        className="secondary"
+                      >
+                        <LoaderCircle className="spin" />
+                        取消请求
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="secondary"
+                        title="向已填写的网关发送一条简短测试消息"
+                        onClick={() => run('test')}
+                      >
+                        <Plug />
+                        测试连接
+                      </button>
+                    )}
+                    <button type="submit" className="primary" disabled={!!busy}>
+                      {locked || (original && !dirty) ? '使用此模型' : '保存并使用'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </footer>
+          </form>
+        </div>
+      </section>
+    </div>,
+    document.body,
+  )
+}

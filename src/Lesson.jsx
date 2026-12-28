@@ -1,0 +1,254 @@
+import React from 'react'
+import {
+  BookOpen,
+  CodeXml,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+  Bookmark,
+  Lightbulb,
+  Clock3,
+  Check,
+  CircleCheck,
+  CheckCheck,
+  GraduationCap,
+  FlaskConical,
+  Copy,
+  ExternalLink,
+  FileCode2,
+  ArrowDownToLine,
+  PenLine,
+  ChevronDown,
+  CheckCircle2,
+  BookMarked,
+} from 'lucide-react'
+import { inline } from './Tutor'
+export const num = (n) => String(n).padStart(2, '0')
+export const repo = 'https://github.com/boringcollege/postgres-by-example'
+export function Lesson({
+  lesson: l,
+  index,
+  go,
+  book,
+  toggleBook,
+  tasksDone,
+  done,
+  toggleDone,
+  toggleTask,
+  fill,
+  empty,
+  report,
+  ask,
+  own,
+  setOwn,
+  openInfo,
+}) {
+  const t = l.tasks[index],
+    minutes = Math.max(3, Math.min(12, Math.ceil(l.example.length / 250) + l.tasks.length - 1))
+  return (
+    <article className="lesson panel">
+      <div className="overflow lessonScroll" key={l.id + '-' + index}>
+        <div className={'hero' + (l.title.length > 10 ? ' wide' : '')}>
+          <img src="./cover.svg" alt="" />
+          <div className="lessonNumber">第 {num(l.id)} 课</div>
+          <h1>{l.title}</h1>
+          <div className="meta">
+            <Clock3 />
+            {minutes} 分钟
+            <i />
+            <FlaskConical />
+            {l.tasks.length} 个练习
+          </div>
+        </div>
+        <div className="tabs lessonTabs">
+          <button className={!t ? 'active' : ''} onClick={() => go(l.id, -1)}>
+            <BookOpen />
+            课程讲解
+          </button>
+          <button
+            className={t ? 'active' : ''}
+            onClick={() =>
+              go(
+                l.id,
+                t
+                  ? index
+                  : Math.max(
+                      0,
+                      l.tasks.findIndex((_, i) => !tasksDone[i]),
+                    ),
+              )
+            }
+          >
+            <CodeXml />
+            动手练习
+          </button>
+          <button
+            title={book ? '取消收藏' : '收藏本课'}
+            className={'star' + (book ? ' marked' : '')}
+            onClick={toggleBook}
+          >
+            <Bookmark fill={book ? 'currentColor' : 'none'} />
+          </button>
+        </div>
+        {!t ? (
+          <div className="articleText">
+            <p className="intro" data-anchor="intro">
+              {inline(l.intro)}
+            </p>
+            <h3>本节要点</h3>
+            <ol>
+              {l.points.map((p, i) => (
+                <li key={i}>
+                  <span>{i + 1}</span>
+                  <div data-anchor={'point-' + i}>{inline(p)}</div>
+                </li>
+              ))}
+            </ol>
+            <aside className="tip">
+              <div>
+                <Lightbulb size={17} />
+                <b>小提示</b>
+              </div>
+              <p data-anchor="tip">{inline(l.tip)}</p>
+            </aside>
+            <div className="readingLinks">
+              <a href={repo + '/blob/main/chapters/' + l.file} target="_blank" rel="noreferrer">
+                阅读原文 <ExternalLink size={13} />
+              </a>
+              <button onClick={openInfo}>练习环境与数据</button>
+            </div>
+          </div>
+        ) : (
+          <div className="articleText practice">
+            <div className="taskTabs">
+              {l.tasks.map((x, i) => (
+                <button key={i} className={i === index ? 'active' : ''} onClick={() => go(l.id, i)}>
+                  {tasksDone[i] ? <Check size={14} /> : null}练习 {i + 1}
+                </button>
+              ))}
+            </div>
+            <h2>{t.title}</h2>
+            <p data-anchor="prompt">{inline(t.prompt)}</p>
+            <div className="taskTools">
+              <button
+                className="secondary"
+                onClick={() => {
+                  setOwn(!own)
+                }}
+              >
+                {own ? <FileCode2 /> : <PenLine />}
+                {own ? '切到跟练' : '自己写 SQL'}
+              </button>
+              <button className="link" onClick={openInfo}>
+                查看初始数据
+              </button>
+            </div>
+            <div className="guide">
+              {own
+                ? '独立练习会单独保存草稿。需要帮助时可查看提示或载入参考 SQL。'
+                : '跟练模式已载入参考 SQL，可以直接运行，也可以修改后观察结果。'}
+            </div>
+            <details>
+              <summary>
+                <Lightbulb />
+                解题提示
+                <ChevronDown />
+              </summary>
+              <p data-anchor="hint">{inline(t.hint)}</p>
+            </details>
+            <details>
+              <summary>
+                <CodeXml />
+                参考 SQL
+                <ChevronDown />
+              </summary>
+              <pre data-anchor="solution">{t.solution}</pre>
+              <button className="textbutton" onClick={fill}>
+                <ArrowDownToLine size={15} />
+                载入编辑器
+              </button>
+            </details>
+            <details open={report?.ran || undefined}>
+              <summary>
+                <GraduationCap />
+                结果解读
+                <ChevronDown />
+              </summary>
+              <p data-anchor="expected">{inline(t.expected)}</p>
+            </details>
+            {report?.ran && (
+              <div
+                className={
+                  report.comparison?.includes('差异') || report.comparison?.includes('未触发')
+                    ? 'feedback mismatch'
+                    : 'feedback'
+                }
+              >
+                {report.ok ? (
+                  <>
+                    <CheckCircle2 size={16} />
+                    {report.ref
+                      ? '参考脚本已验证'
+                      : report.comparison || '执行完成，请对照上面的预期现象'}
+                  </>
+                ) : (
+                  <button onClick={ask}>这次运行出了问题，问问学习助手 →</button>
+                )}
+              </div>
+            )}
+            <button
+              className={'checkTask' + (tasksDone[index] ? ' checked' : '')}
+              onClick={toggleTask}
+            >
+              <CircleCheck size={17} />
+              {tasksDone[index] ? '已掌握这道题' : '标记本题已掌握'}
+            </button>
+          </div>
+        )}
+      </div>
+      <footer className="lessonFoot">
+        <button
+          className="prev"
+          disabled={l.id === 1 && index === -1}
+          onClick={() => (t ? go(l.id, index - 1) : go(l.id - 1, -1))}
+        >
+          <ChevronLeft />
+          {t ? (index === 0 ? '讲解' : '上一题') : '上一课'}
+        </button>
+        {!t ? (
+          <>
+            <button className="skip" onClick={() => go(l.id < 57 ? l.id + 1 : 1, -1)}>
+              {l.id < 57 ? '下一课' : '回到开头'}
+              <ChevronRight />
+            </button>
+            <button
+              className="primary"
+              onClick={() =>
+                go(
+                  l.id,
+                  Math.max(
+                    0,
+                    l.tasks.findIndex((_, i) => !tasksDone[i]),
+                  ),
+                )
+              }
+            >
+              {done ? '复习练习' : '开始练习'}
+              <ArrowRight />
+            </button>
+          </>
+        ) : index < l.tasks.length - 1 ? (
+          <button className="primary" onClick={() => go(l.id, index + 1)}>
+            下一题
+            <ArrowRight />
+          </button>
+        ) : (
+          <button className="primary" onClick={() => toggleDone(true)}>
+            <CheckCheck />
+            {l.id < 57 ? '完成并进入下一课' : '完成本课'}
+          </button>
+        )}
+      </footer>
+    </article>
+  )
+}

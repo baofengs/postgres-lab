@@ -1,0 +1,12 @@
+node_modules/
+dist/
+runtime/
+public/app.css
+public/app.js
+.DS_Store
+*.log
+.env*
+models.json
+profiles.json
+*.pem
+*.key
