@@ -353,6 +353,19 @@
   margin: 0;
   accent-color: var(--blue);
 }
+.ms-browser {
+  background: #f6f6fc;
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.ms-browser:has(:checked) {
+  background: #f2f1ff;
+  color: #5644ca;
+}
+.ms-browser em {
+  margin: 3px 0 0 22px;
+  color: #626a83;
+}
 .ms-note,
 .ms-message {
   display: flex;

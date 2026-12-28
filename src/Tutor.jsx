@@ -161,6 +161,10 @@ function Reply({ turn: t, last, busy, tools, copy, retry }) {
     </article>
   )
 }
+const selectedModelKey = pages
+  ? 'pglab:selected-model:' + new URL('.', location.href).pathname
+  : 'pglab:selected-model'
+
 export const Tutor = forwardRef(function Tutor(
   { open, close, lesson, lessons, sql, data, idx, taskIndex, copy, toast, locate, insert, setPane },
   ref,
@@ -196,18 +200,22 @@ export const Tutor = forwardRef(function Tutor(
     setProfiles(list)
     setChosen(id || '')
     setProfileError('')
-    if (pages) return
     try {
-      localStorage.setItem('pglab:selected-model', id || '')
+      if (pages && !list.some((p) => p.id === id && p.persist))
+        localStorage.removeItem(selectedModelKey)
+      else localStorage.setItem(selectedModelKey, id || '')
     } catch {}
   }
   function load() {
     agentRequest('profiles', {})
-      .then(({ profiles: list }) => {
+      .then(({ profiles: list, warning }) => {
         setProfiles(list)
-        setProfileError('')
-        const saved = pages ? null : localStorage.getItem('pglab:selected-model')
-        setChosen(list.some((p) => p.id === saved) ? saved : '')
+        setProfileError(warning || '')
+        let saved
+        try {
+          saved = localStorage.getItem(selectedModelKey)
+        } catch {}
+        setChosen(list.some((p) => p.id === saved && (!pages || p.persist)) ? saved : '')
       })
       .catch((e) => setProfileError(e.message))
   }

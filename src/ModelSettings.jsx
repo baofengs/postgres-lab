@@ -17,6 +17,8 @@ import {
   Plug,
   LockKeyhole,
   Cloud,
+  HardDrive,
+  Clock3,
   Copy,
   Server,
 } from 'lucide-react'
@@ -39,6 +41,14 @@ const blank = (p) => ({
   clearKey: false,
   persist: Boolean(p?.persist),
 })
+
+const storageLabel = (p) => (p.persist ? '已保存' : '仅本次')
+function storageHint(saved, persist) {
+  if (persist)
+    return '网关、模型和 API Key 将在刷新后自动恢复。同源网页脚本可使用密钥，请仅在可信设备上开启。'
+  if (saved) return '保存后会移除此配置和密钥的浏览器副本，当前页面仍可使用。'
+  return '默认仅在当前页面使用。勾选后可记住网关、模型和 API Key。'
+}
 
 export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toast }) {
   const [draft, setDraft] = useState(() =>
@@ -227,7 +237,13 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
       } else {
         onUpdate(data.profiles, data.profile.id)
         onClose()
-        toast('已启用 ' + data.profile.name)
+        let mode = ''
+        if (pages) {
+          if (data.profile.persist) mode = ' · 已保存在此浏览器'
+          else if (original?.persist) mode = ' · 已移除浏览器副本'
+          else mode = ' · 仅本次使用'
+        }
+        toast('已启用 ' + data.profile.name + mode)
       }
     } catch (e) {
       if (!ctl.signal.aborted)
@@ -309,10 +325,21 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                   title={p.name + ' · ' + p.model}
                   onClick={() => navigate(p)}
                 >
-                  {p.readOnly ? <LockKeyhole /> : <Cloud />}
+                  {p.readOnly ? (
+                    <LockKeyhole />
+                  ) : !pages ? (
+                    <Cloud />
+                  ) : p.persist ? (
+                    <HardDrive />
+                  ) : (
+                    <Clock3 />
+                  )}
                   <span>
                     <b>{p.name}</b>
-                    <small>{p.model}</small>
+                    <small>
+                      {pages && storageLabel(p) + ' · '}
+                      {p.model}
+                    </small>
                   </span>
                   {p.id === currentId && <i title="正在使用" aria-label="正在使用" />}
                 </button>
@@ -331,6 +358,7 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
+                  {pages && ' · ' + storageLabel(p)}
                   {p.id === currentId ? ' · 正在使用' : ''}
                 </option>
               ))}
@@ -538,33 +566,29 @@ export function ModelSettings({ profiles = [], currentId, onUpdate, onClose, toa
                 />
                 <em>按模型可用上限填写。过长的历史和引用将自动精简。</em>
               </label>
-              {pages ? (
-                <div className="ms-note">
-                  <LockKeyhole />
-                  <span>
-                    配置和密钥仅保存在当前页面内存中。刷新或关闭页面后需重新填写。建议使用临时、限额密钥。
-                  </span>
-                </div>
-              ) : locked ? (
+              {locked ? (
                 <div className="ms-note">
                   <LockKeyhole />
                   <span>由开发者预设，只读。可复制配置后填写自己的密钥。</span>
                 </div>
               ) : (
-                <div className="ms-saving">
+                <div className={pages ? 'ms-saving ms-browser' : 'ms-saving'}>
                   <label>
                     <input
                       type="checkbox"
+                      aria-describedby="ms-storage-hint"
                       checked={draft.persist}
                       disabled={!!busy}
                       onChange={(e) => edit({ persist: e.target.checked })}
                     />
-                    重启后保留此配置
+                    {pages ? '保存在此浏览器' : '重启后保留此配置'}
                   </label>
-                  <em>
-                    {draft.persist
-                      ? '配置和密钥将明文保存在仅当前用户可读的本机文件中。'
-                      : '仅保存在本次服务内存中。关闭服务后需重新配置。'}
+                  <em id="ms-storage-hint" aria-live="polite">
+                    {pages
+                      ? storageHint(original?.persist, draft.persist)
+                      : draft.persist
+                        ? '配置和密钥将明文保存在仅当前用户可读的本机文件中。'
+                        : '仅保存在本次服务内存中。关闭服务后需重新配置。'}
                   </em>
                 </div>
               )}
